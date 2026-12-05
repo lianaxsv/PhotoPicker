@@ -9,8 +9,15 @@ from photo_quality.core import analyze_image, rank_images, decode_image, encode_
 from photo_quality.deblur import richardson_lucy_luma
 from photo_quality.export import build_export_zip
 from photo_quality.ingest import load_uploads
+from photo_quality.session import photo_selection_state
 
 st.set_page_config(page_title="PhotoPick · Photo Studio", page_icon="📷", layout="wide")
+# New uploads can invalidate a previous selection after sidebar widgets render.
+# Reset risky widgets only at the beginning of the next Streamlit script pass.
+if st.session_state.pop("reset_risky_controls_next_run", False):
+    st.session_state["motion_deblur_enabled"] = False
+    st.session_state["allow_risky_edits"] = False
+
 st.markdown("""<style>
 .block-container {max-width: 1350px;padding-top:2rem}
 [data-testid="stMetric"] {background:#f5f6fa;border-radius:12px;padding:12px;border:1px solid #e5e7eb}
@@ -57,7 +64,7 @@ with st.sidebar:
     preset=st.selectbox("Look",["Balanced","Natural","Vivid"])
     strength=st.slider("Correction strength",0,100,80,5)
     st.caption("Photos with uncertain detail (blur or low contrast) are preserved by default; these filters cannot reconstruct lost detail.")
-    allow_blur_color=st.checkbox("Allow contrast edits despite uncertain detail",value=False)
+    allow_blur_color=st.checkbox("Allow contrast edits despite uncertain detail",value=False,key="allow_risky_edits")
 
 if source=="Sample gallery":
     images=sample_gallery()
@@ -74,6 +81,8 @@ records=rank_images(images)
 names=list(images)
 if st.session_state.get("photopick_selected") not in images:
     st.session_state.photopick_selected=records[0]["filename"]
+    st.session_state["reset_risky_controls_next_run"]=True
+    st.rerun()
 selected=st.session_state.photopick_selected
 
 a,b,c,d=st.columns(4)
@@ -92,10 +101,11 @@ for start in range(0,len(records),3):
             st.image(rgb(images[name]),use_container_width=True)
             st.write(f"**{name}** · {record['quality_score']:.1f}/100")
             st.caption(", ".join(record["issues"]) or "No significant issues")
-            if st.button("Selected ✓" if selected==name else "Open in studio",
-                         disabled=selected==name,key="gallery_"+name,use_container_width=True):
-                st.session_state.photopick_selected=name
-                st.rerun()
+            st.button("Selected ✓" if selected==name else "Open in studio",
+                      disabled=selected==name,key="gallery_"+name,
+                      use_container_width=True,
+                      on_click=photo_selection_state,
+                      args=(st.session_state,name))
 
 st.divider()
 st.subheader("Enhancement studio")
@@ -105,7 +115,7 @@ if info.get("severe_blur_safeguard"):
     st.warning("Potentially unreliable detail (blur or low contrast). Original preserved by default; contrast adjustments could make it look worse.")
 with st.expander("Experimental motion deblur (manual kernel)",expanded=False):
     st.caption("Try Richardson–Lucy with an estimated motion direction/length. Incorrect settings can introduce halos and noise. This is not guaranteed recovery.")
-    use_rl=st.checkbox("Preview motion deblur",value=False)
+    use_rl=st.checkbox("Preview motion deblur",value=False,key="motion_deblur_enabled")
     rl_length=st.slider("Motion length (pixels)",3,41,13,2)
     rl_angle=st.slider("Motion angle (degrees)",-90,90,0,5)
     rl_steps=st.slider("Deconvolution iterations",1,20,8)
