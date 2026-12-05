@@ -13,10 +13,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pillow_heif import register_heif_opener
+
+register_heif_opener(thumbnails=False)
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_IMAGE_PIXELS = 24_000_000
-ALLOWED_FORMATS = {'JPEG', 'PNG', 'WEBP'}
+ALLOWED_FORMATS = {'JPEG', 'PNG', 'WEBP', 'HEIF', 'HEIC'}
 
 
 def decode_upload(content: bytes) -> np.ndarray:
@@ -28,7 +31,7 @@ def decode_upload(content: bytes) -> np.ndarray:
     try:
         with Image.open(io.BytesIO(content)) as loaded:
             if loaded.format not in ALLOWED_FORMATS:
-                raise ValueError('Unsupported image format (JPEG, PNG and WebP only)')
+                raise ValueError('Unsupported image format (JPEG, PNG, WebP and HEIC only)')
             width,height=loaded.size
             if width<=0 or height<=0 or width*height>MAX_IMAGE_PIXELS:
                 raise ValueError('Image pixel dimensions exceed 24 million pixel limit')
@@ -51,7 +54,7 @@ def _safe_name(name: str) -> str:
     stem=Path(filename).stem
     stem=re.sub(r'[^a-zA-Z0-9_.-]+','_',stem).strip('._-')[:80] or 'photo'
     ext=Path(filename).suffix.lower()
-    if ext not in {'.jpg','.jpeg','.png','.webp'}:
+    if ext not in {'.jpg','.jpeg','.png','.webp','.heic','.heif'}:
         ext='.jpg'
     return stem+ext
 
