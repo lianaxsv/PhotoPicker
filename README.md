@@ -100,3 +100,8 @@ Streamlit uploads now use EXIF-aware image decoding, explicit alpha compositing,
 ## Iteration 14 — Native iPhone HEIC support
 
 The Streamlit uploader accepts JPEG, PNG, WebP and HEIC/HEIF photos using the maintained `pillow-heif` decoder. This lets iPhone users upload supported camera images without manual conversion. Photos are processed as 8-bit BGR and exported as JPEG; this is not an HDR-preserving photo editor. See `docs/iterations/iteration_14_iphone_heic.md` and `tests/test_heic_iteration_14.py`.
+
+
+## Iteration 15 — per-photo edit safety
+
+Manual motion-deblur and risky contrast overrides automatically reset when changing the selected photograph; an override chosen for one photo is never silently applied to the rest of a gallery ZIP. A new end-to-end regression test covers EXIF-oriented and duplicate uploads through ranking, preview, and safe ZIP export, plus a Streamlit interaction test. See `docs/iterations/iteration_15_photo_specific_safety.md`.
