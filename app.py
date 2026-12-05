@@ -1,7 +1,5 @@
 """PhotoPick: image quality gallery, ranking, and enhancement studio."""
 from __future__ import annotations
-import io
-import zipfile
 from pathlib import Path
 import cv2
 import numpy as np
@@ -9,6 +7,7 @@ import pandas as pd
 import streamlit as st
 from photo_quality.core import analyze_image, rank_images, decode_image, encode_jpeg, enhance_studio
 from photo_quality.deblur import richardson_lucy_luma
+from photo_quality.export import build_export_zip
 
 st.set_page_config(page_title="PhotoPick · Photo Studio", page_icon="📷", layout="wide")
 st.markdown("""<style>
@@ -156,11 +155,10 @@ table=pd.DataFrame([{"Rank":i,"Photo":r["filename"],"Score":r["quality_score"],"
                     for i,r in enumerate(records,1)])
 st.dataframe(table,hide_index=True,use_container_width=True)
 with st.expander("Download complete gallery"):
-    buf=io.BytesIO()
-    with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED) as archive:
-        for name,img in images.items():
-            edited,_=enhance_studio(img,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
-            archive.writestr(Path(name).stem+"_enhanced.jpg",encode_jpeg(edited))
-        archive.writestr("rankings.csv",table.to_csv(index=False))
-    st.download_button("Download ZIP with edited images and rankings",buf.getvalue(),
-                       file_name="photopick_results.zip",mime="application/zip")
+    st.caption("ZIP includes the exact selected preview (including experimental manual deblur if enabled). Other photos use the current Studio preset; motion settings are not reused on unrelated images.")
+    selected_operations="; ".join(info.get("applied",[]))
+    zip_bytes=build_export_zip(images,selected,corrected,preset,strength/100,
+                               allow_blur_color,table.to_csv(index=False),selected_operations)
+    st.download_button("Download ZIP with current preview, gallery outputs and manifest",
+                       zip_bytes,file_name="photopick_results.zip",
+                       mime="application/zip")
