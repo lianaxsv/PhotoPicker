@@ -76,12 +76,6 @@ st.write("Find, refine and keep the photos you love.")
 st.caption("PHOTO CHECK   /   BEST SHOT   /   ENHANCEMENT STUDIO")
 source=st.radio("Start a session",["Sample gallery","Upload photos"],horizontal=True,help="Try the sample or import one or more photos.")
 uploads=st.file_uploader("Add photos from the same moment",type=["png","jpg","jpeg","webp","heic","heif"],accept_multiple_files=True,help="Select multiple similar photos from one session for the most useful comparison.") if source=="Upload photos" else []
-with st.sidebar:
-    st.header("Studio controls")
-    preset=st.selectbox("Look",["Balanced","Natural","Vivid"])
-    strength=st.slider("Correction strength",0,100,80,5)
-    st.caption("Photos with uncertain detail (blur or low contrast) are preserved by default; these filters cannot reconstruct lost detail.")
-    allow_blur_color=st.checkbox("Allow contrast edits despite uncertain detail",value=False,key="allow_risky_edits")
 
 if source=="Sample gallery":
     images=sample_gallery()
@@ -141,7 +135,7 @@ with best_tab:
                 rec=next(r for r in records if r["filename"]==name)
                 st.caption(f"{rec['quality_score']:.1f}/100")
     st.subheader("Compare your session")
-    st.caption("Ranked from highest to lowest technical quality. Choose any photo to refine below.")
+    st.caption("Ranked from highest to lowest technical quality. Select a photo, then open the Enhancement Studio tab.")
     page_size=12
     pages=max(1,(len(records)+page_size-1)//page_size)
     page=st.selectbox("Gallery page",list(range(1,pages+1)),format_func=lambda p:f"{p} of {pages}") if pages>1 else 1
@@ -169,7 +163,14 @@ with best_tab:
 with studio_tab:
     st.divider()
     st.subheader("Refine your favorite")
-    st.caption("Choose a look and correction strength in Studio controls, then compare and download.")
+    st.caption("Choose a look and correction strength, then compare and download.")
+    with st.container(border=True):
+        st.subheader("Studio controls")
+        preset=st.selectbox("Look",["Balanced","Natural","Vivid"])
+        strength=st.slider("Correction strength",0,100,80,5)
+        st.caption("Photos with uncertain detail (blur or low contrast) are preserved by default; these filters cannot reconstruct lost detail.")
+        allow_blur_color=st.checkbox("Allow contrast edits despite uncertain detail",value=False,key="allow_risky_edits")
+    
     original=images[selected]
     corrected,info=enhance_studio(original,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
     if info.get("severe_blur_safeguard"):
