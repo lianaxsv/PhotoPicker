@@ -80,7 +80,7 @@ def test_streamlit_switch_resets_risky_widgets():
     assert app.checkbox[0].value is True
     assert app.checkbox[1].value is True
     # Selecting a different gallery thumbnail must reset both risky controls.
-    app.button[1].click().run()
+    next(b for b in app.button if b.label == 'Open in studio').click().run()
     assert not app.exception
     assert app.checkbox[0].value is False
     assert app.checkbox[1].value is False
