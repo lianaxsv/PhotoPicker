@@ -45,10 +45,14 @@ jobs:
           PY
       - name: Controlled deblurring benchmark
         run: python scripts/evaluate_iteration_09.py results/ci_iteration_09
+      - name: Conservative Auto safety regression benchmark
+        run: python scripts/evaluate_iteration_10.py results/ci_iteration_10
       - name: Upload benchmark tables
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: photopick-benchmark-iteration09
-          path: results/ci_iteration_09/results.csv
+          path: |
+            results/ci_iteration_09/results.csv
+            results/ci_iteration_10/case_metrics.csv
           if-no-files-found: ignore
