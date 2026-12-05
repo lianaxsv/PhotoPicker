@@ -4,6 +4,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pandas as pd
+import html
 import streamlit as st
 from photo_quality.core import analyze_image, rank_images, decode_image, encode_jpeg, enhance_studio
 from photo_quality.deblur import richardson_lucy_luma
@@ -19,7 +20,19 @@ if st.session_state.pop("reset_risky_controls_next_run", False):
     st.session_state["allow_risky_edits"] = False
 
 st.markdown("""<style>
-.block-container {max-width: 1350px;padding-top:2rem}
+.block-container {max-width: 1200px;padding-top:2.5rem}
+[data-testid="stAppViewContainer"] {background:#faf9f6;color:#242522}
+[data-testid="stSidebar"] {background:#f0eee8}
+h1,h2,h3 {letter-spacing:-.045em}
+[data-testid="stButton"] button {border-radius:10px;font-weight:600}
+[data-testid="stFileUploaderDropzone"] {border:1px dashed #a6a99e;border-radius:16px;background:#fff}
+.pick-eyebrow {font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:#65745c;font-weight:700}
+.pick-hero {padding:1.6rem 0 1rem}
+.pick-hero h1 {font-size:clamp(2rem,5vw,3.5rem);margin:.25rem 0;line-height:1.08}
+.pick-hero p {color:#62665f;font-size:1.05rem;max-width:650px}
+.pick-winner {background:#e8eee2;border:1px solid #c9d6c0;border-radius:16px;padding:1.2rem;margin-bottom:1rem;color:#283e28}
+.pick-rank {font-size:.75rem;font-weight:700;color:#52644b;letter-spacing:.06em}
+@media(max-width:640px){.block-container{padding:1rem}.pick-hero{padding:.5rem 0}}
 [data-testid="stMetric"] {background:#f5f6fa;border-radius:12px;padding:12px;border:1px solid #e5e7eb}
 [data-testid="stImage"] img {border-radius:12px}
 </style>""", unsafe_allow_html=True)
@@ -53,13 +66,11 @@ def sample_gallery():
         "05 · Overexposed":np.clip(img.astype(np.float32)*1.5+40,0,255).astype(np.uint8),
     }
 
-st.title("📷 PhotoPick")
-st.caption("Find your best photo. Understand quality issues. Compare corrections.")
+st.markdown("""<div class="pick-hero"><div class="pick-eyebrow">PhotoPick / Your photo session</div><h1>Find your best shot.</h1><p>Upload photos from one moment. Compare technical quality, choose a favorite, and refine it.</p></div>""",unsafe_allow_html=True)
+st.caption("01  Add photos     /     02  Choose your favorite     /     03  Refine & save")
+source=st.radio("Start a session",["Sample gallery","Upload photos"],horizontal=True)
+uploads=st.file_uploader("Add photos from the same moment",type=["png","jpg","jpeg","webp","heic","heif"],accept_multiple_files=True,help="Select multiple similar photos from one session for the most useful comparison.") if source=="Upload photos" else []
 with st.sidebar:
-    st.header("Workspace")
-    source=st.radio("Photos",["Sample gallery","Upload photos"])
-    uploads=st.file_uploader("Upload images",type=["png","jpg","jpeg","webp","heic","heif"],accept_multiple_files=True) if source=="Upload photos" else []
-    st.divider()
     st.header("Enhancement studio")
     preset=st.selectbox("Look",["Balanced","Natural","Vivid"])
     strength=st.slider("Correction strength",0,100,80,5)
@@ -91,13 +102,23 @@ b.metric("Best score",f"{records[0]['quality_score']:.0f}/100")
 c.metric("Flagged",sum(bool(x["issues"]) for x in records))
 d.metric("Selected rank",next(i for i,r in enumerate(records,1) if r["filename"]==selected))
 
-st.subheader("Gallery")
-st.caption("Photos ordered by heuristic quality score. Select any thumbnail to inspect it.")
+winner=records[0]
+st.markdown('<div class="pick-winner"><div class="pick-eyebrow">Top technical pick</div><strong>'+html.escape(winner["filename"])+'</strong> · '+f'{winner["quality_score"]:.1f}/100'+'<br>'+html.escape(", ".join(winner["issues"]) or "No significant issues detected")+'</div>',unsafe_allow_html=True)
+hero_left,hero_right=st.columns([2,1])
+with hero_left:
+    st.image(rgb(images[winner["filename"]]),use_container_width=True)
+with hero_right:
+    st.subheader("Your standout shot")
+    st.write("Recommended using sharpness, exposure, contrast and quality penalties.")
+    st.caption("Technical quality is not the same as artistic preference, expression or composition. You can choose any shot.")
+st.subheader("Compare your session")
+st.caption("Ranked from highest to lowest technical quality. Choose any photo to refine below.")
 for start in range(0,len(records),3):
     cols=st.columns(3)
-    for col, record in zip(cols,records[start:start+3]):
+    for offset,(col, record) in enumerate(zip(cols,records[start:start+3])):
         name=record["filename"]
         with col:
+            st.markdown(f'<div class="pick-rank">#{start+offset+1:02d} {" · TOP PICK" if start+offset==0 else ""}</div>',unsafe_allow_html=True)
             st.image(rgb(images[name]),use_container_width=True)
             st.write(f"**{name}** · {record['quality_score']:.1f}/100")
             st.caption(", ".join(record["issues"]) or "No significant issues")
@@ -108,7 +129,7 @@ for start in range(0,len(records),3):
                       args=(st.session_state,name))
 
 st.divider()
-st.subheader("Enhancement studio")
+st.subheader("Refine your favorite")
 original=images[selected]
 corrected,info=enhance_studio(original,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
 if info.get("severe_blur_safeguard"):
