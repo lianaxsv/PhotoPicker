@@ -37,7 +37,11 @@ jobs:
           app = AppTest.from_file("app.py", default_timeout=100).run()
           assert not app.exception, [str(e) for e in app.exception]
           assert len(app.title) > 0
-          print("Streamlit sample-gallery app smoke test passed")
+          assert len(app.checkbox) >= 2, "Expected blur override and experimental preview controls"
+          # Exercise optional manual deblurring on the built-in gallery.
+          app.checkbox[1].set_value(True).run()
+          assert not app.exception, [str(e) for e in app.exception]
+          print("Streamlit gallery and manual motion-deblur smoke test passed")
           PY
       - name: Controlled deblurring benchmark
         run: python scripts/evaluate_iteration_09.py results/ci_iteration_09
