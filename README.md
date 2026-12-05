@@ -16,7 +16,7 @@ CIS 5810, Group 46. PhotoPick ranks image quality, identifies common defects, an
 
 ## Run locally
 
-Requires Python 3.10+.
+Requires Python 3.11+.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -95,3 +95,8 @@ The selected photo in the gallery ZIP now matches the current on-screen preview,
 ## Iteration 13 — dependable phone-photo uploads
 
 Streamlit uploads now use EXIF-aware image decoding, explicit alpha compositing, safe duplicate-name handling, and per-file errors instead of dropping other uploads. JPEG, PNG and WebP files are supported up to 25 MiB and 24 megapixels each; rejected files are reported to the user. See `docs/iterations/iteration_13_upload_robustness.md`. These improvements address ingestion correctness, **not perceived photo quality**.
+
+
+## Iteration 14 — Native iPhone HEIC support
+
+The Streamlit uploader accepts JPEG, PNG, WebP and HEIC/HEIF photos using the maintained `pillow-heif` decoder. This lets iPhone users upload supported camera images without manual conversion. Photos are processed as 8-bit BGR and exported as JPEG; this is not an HDR-preserving photo editor. See `docs/iterations/iteration_14_iphone_heic.md` and `tests/test_heic_iteration_14.py`.
