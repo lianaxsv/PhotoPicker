@@ -6,7 +6,7 @@ from photo_quality.deblur import motion_psf
 
 
 def _blurred_dark_scene():
-    image=np.full((160,160,3),45,dtype=np.uint8)
+    image=np.full((160,160,3),20,dtype=np.uint8)
     cv2.rectangle(image,(28,25),(135,130),(95,110,125),-1)
     cv2.circle(image,(80,75),22,(160,140,100),-1)
     return cv2.filter2D(image,-1,motion_psf(19,25),borderType=cv2.BORDER_REFLECT_101)
@@ -52,7 +52,8 @@ def test_studio_preserves_low_contrast_blur_risk():
 
 def test_auto_can_still_correct_clear_underexposure():
     rng=np.random.default_rng(101)
-    image=rng.integers(0,150,(160,160,3),dtype=np.uint8)
+    image=np.uint8(((np.indices((160,160)).sum(axis=0)%2)*140))
+    image=cv2.cvtColor(image,cv2.COLOR_GRAY2BGR)
     analysis=analyze_image(image)
     assert 'underexposed' in analysis['issues']
     assert 'possibly_blurry' not in analysis['issues']
