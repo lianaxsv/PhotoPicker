@@ -47,6 +47,8 @@ jobs:
         run: python scripts/evaluate_iteration_09.py results/ci_iteration_09
       - name: Conservative Auto safety regression benchmark
         run: python scripts/evaluate_iteration_10.py results/ci_iteration_10
+      - name: Experimental blind-PSF benchmark
+        run: python scripts/evaluate_iteration_12.py results/ci_iteration_12
       - name: Upload benchmark tables
         uses: actions/upload-artifact@v4
         if: always()
@@ -55,4 +57,5 @@ jobs:
           path: |
             results/ci_iteration_09/results.csv
             results/ci_iteration_10/case_metrics.csv
+            results/ci_iteration_12/case_metrics.csv
           if-no-files-found: ignore
