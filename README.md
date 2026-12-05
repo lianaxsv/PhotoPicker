@@ -90,3 +90,8 @@ The selected photo in the gallery ZIP now matches the current on-screen preview,
 ## Iteration 12 — research-only blind motion kernel estimation
 
 `photo_quality/blind_psf.py` includes an **experimental, opt-in Python-only** Fourier-spectral estimator for uniform motion-blur angle/length and an abstention gate. It is **not enabled** in the normal Streamlit workflow. On 24 artificial motion-blur cases derived from eight reused source photos, in GitHub CI the ungated candidate improved reconstruction MAE on 19/24; the heuristic confidence gate attempted 16/24 and worsened one case. The same gate declined to alter the original user-supplied real cake photograph (confidence 0.142, threshold 0.5). These are limited, non-independent exploratory results—not evidence of dependable smartphone restoration. The user photo was not pushed to GitHub. See `docs/iterations/iteration_12_blind_psf_estimation.md` and run `python scripts/evaluate_iteration_12.py results/iteration_12`.
+
+
+## Iteration 13 — dependable phone-photo uploads
+
+Streamlit uploads now use EXIF-aware image decoding, explicit alpha compositing, safe duplicate-name handling, and per-file errors instead of dropping other uploads. JPEG, PNG and WebP files are supported up to 25 MiB and 24 megapixels each; rejected files are reported to the user. See `docs/iterations/iteration_13_upload_robustness.md`. These improvements address ingestion correctness, **not perceived photo quality**.

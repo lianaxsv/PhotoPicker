@@ -8,6 +8,7 @@ import streamlit as st
 from photo_quality.core import analyze_image, rank_images, decode_image, encode_jpeg, enhance_studio
 from photo_quality.deblur import richardson_lucy_luma
 from photo_quality.export import build_export_zip
+from photo_quality.ingest import load_uploads
 
 st.set_page_config(page_title="PhotoPick · Photo Studio", page_icon="📷", layout="wide")
 st.markdown("""<style>
@@ -62,14 +63,11 @@ if source=="Sample gallery":
     images=sample_gallery()
     st.info("This gallery uses **synthetic demonstration images**, not benchmark data. Upload your own photos for actual analysis.")
 else:
-    images={}
-    for file in uploads or []:
-        try:
-            images[file.name]=decode_image(file.getvalue())
-        except ValueError:
-            st.warning(f"Could not decode {file.name}")
+    images,warnings=load_uploads([(file.name,file.getvalue()) for file in uploads or []])
+    for warning in warnings:
+        st.warning(warning)
     if not images:
-        st.info("Upload one or more photos in the sidebar.")
+        st.info("Upload JPEG, PNG or WebP photos (maximum 25 MB and 24 megapixels each).")
         st.stop()
 
 records=rank_images(images)
