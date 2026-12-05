@@ -9,6 +9,8 @@ CIS 5810, Group 46. PhotoPick ranks image quality, identifies common defects, an
 - Side-by-side, reveal-slider, and difference-map before/after comparisons.
 - Three enhancement styles: Natural, Balanced, and Vivid, with strength control.
 - Adaptive gamma correction, CLAHE on LAB luminance, and selective unsharp masking.
+- **Blur safety:** if the current detector flags blur, studio presets preserve the original photo by default; user can explicitly override.
+- **Experimental motion deblur:** opt-in Richardson–Lucy with manual estimated blur length/direction, iterations, and strength. Not automatic or guaranteed recovery.
 - Batch downloads and ranking CSV export.
 - CLI image processing and tests.
 
@@ -26,9 +28,12 @@ The demo gallery displays **synthetic examples** of common image defects, so the
 ## Run tests
 
 ```bash
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt scikit-image matplotlib
 pytest -q
+python scripts/evaluate_iteration_09.py results/iteration_09
 ```
+
+GitHub Actions runs the Python suite, a Streamlit sample-gallery smoke test, and the controlled motion-blur benchmark on feature-branch pushes. The smoke test does not cover every mobile/browser interaction.
 
 ## Batch CLI
 
@@ -44,7 +49,7 @@ python evaluate.py /path/to/reference.jpg /path/to/output.csv
 
 The evaluation script creates controlled underexposures and compares fixed and adaptive gamma using MAE and PSNR. It is not a substitute for evaluation on a broad real-world dataset.
 
-The quality ranking is **heuristic**, not a learned aesthetic rating: 40% sharpness, 35% exposure, 25% contrast, less a clipping penalty. Blur thresholds can depend on content and image dimensions.
+The quality ranking is **heuristic**, not a learned aesthetic rating: 40% noise-aware sharpness, 35% exposure, 25% contrast, less clipping and noise penalties. Blur thresholds can depend on content and image dimensions.
 
 The project's original proposal includes measured gamma correction values on a controlled illustration. Later example journal results and AI-generated visual demonstrations should **not** be interpreted as measured benchmarks without reproducing the experiments. See `docs/README.md`.
 
@@ -57,6 +62,12 @@ The project's original proposal includes measured gamma correction values on a c
 - `tests/` — automated tests
 - `docs/README.md` — methodological and iteration notes
 
-## Next steps
+## Latest development (December 5, 2026)
 
-Calibrate thresholds using labeled real photographs, evaluate against held-out references, compare rankings to human preference, test failure cases, and validate the Streamlit interface in a browser.
+Michael Ren's additive blur-threshold calibration study was merged without changing the production blur cutoff. See `docs/iterations/iteration_08_blur_threshold_calibration_michael.md`.
+
+Iteration 9 compared 24 **controlled synthetic motion-blur conditions from eight source photos**. With the exact synthetic blur PSF supplied, the experimental deconvolution lowered average reference-image MAE from 9.92 to 8.50, but these numbers do **not** show blind restoration on real phone photos. The blur safeguard lowered average MAE of Balanced processing from 21.29 to 11.97, although doing nothing on the blurry inputs averaged 9.92. See `docs/iterations/iteration_09_safe_blur_and_manual_deblur.md`.
+
+## Remaining limitations
+
+Real motion PSFs are unknown, blur detection is imperfect and sensitive to scene texture, and user-perceived photo quality has not been validated on a large genuinely independent set. Future work includes camera-photo/human-rating evaluation, automatic kernel estimation or a licensed restoration model, and comprehensive manual mobile UI testing. Never interpret larger Laplacian scores as proof of recovered detail.
