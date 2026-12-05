@@ -56,8 +56,8 @@ with st.sidebar:
     st.header("Enhancement studio")
     preset=st.selectbox("Look",["Balanced","Natural","Vivid"])
     strength=st.slider("Correction strength",0,100,80,5)
-    st.caption("Blurred photos are kept unchanged by default; contrast is not deblurring.")
-    allow_blur_color=st.checkbox("Allow contrast edits on blur-flagged photos",value=False)
+    st.caption("Photos with uncertain detail (blur or low contrast) are preserved by default; these filters cannot reconstruct lost detail.")
+    allow_blur_color=st.checkbox("Allow contrast edits despite uncertain detail",value=False)
 
 if source=="Sample gallery":
     images=sample_gallery()
@@ -105,7 +105,7 @@ st.subheader("Enhancement studio")
 original=images[selected]
 corrected,info=enhance_studio(original,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
 if info.get("severe_blur_safeguard"):
-    st.warning("Blur detected. No ordinary filter is recommended: boosting contrast can make blur look worse.")
+    st.warning("Potentially unreliable detail (blur or low contrast). Original preserved by default; contrast adjustments could make it look worse.")
 with st.expander("Experimental motion deblur (manual kernel)",expanded=False):
     st.caption("Try Richardson–Lucy with an estimated motion direction/length. Incorrect settings can introduce halos and noise. This is not guaranteed recovery.")
     use_rl=st.checkbox("Preview motion deblur",value=False)
