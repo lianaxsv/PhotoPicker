@@ -72,7 +72,7 @@ def test_full_phone_upload_to_export():
 
 def test_streamlit_switch_resets_risky_widgets():
     from streamlit.testing.v1 import AppTest
-    app=AppTest.from_file('app.py',default_timeout=100).run()
+    app=AppTest.from_file(str(__import__('pathlib').Path(__file__).resolve().parents[1]/'app.py'),default_timeout=100).run()
     assert not app.exception
     assert len(app.checkbox)>=2 and len(app.button)>=2
     app.checkbox[0].set_value(True).run()
