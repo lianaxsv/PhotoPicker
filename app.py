@@ -51,7 +51,7 @@ st.caption("Find your best photo. Understand quality issues. Compare corrections
 with st.sidebar:
     st.header("Workspace")
     source=st.radio("Photos",["Sample gallery","Upload photos"])
-    uploads=st.file_uploader("Upload images",type=["png","jpg","jpeg","webp"],accept_multiple_files=True) if source=="Upload photos" else []
+    uploads=st.file_uploader("Upload images",type=["png","jpg","jpeg","webp","heic","heif"],accept_multiple_files=True) if source=="Upload photos" else []
     st.divider()
     st.header("Enhancement studio")
     preset=st.selectbox("Look",["Balanced","Natural","Vivid"])
@@ -67,7 +67,7 @@ else:
     for warning in warnings:
         st.warning(warning)
     if not images:
-        st.info("Upload JPEG, PNG or WebP photos (maximum 25 MB and 24 megapixels each).")
+        st.info("Upload JPEG, PNG, WebP, HEIC or HEIF photos (maximum 25 MB and 24 megapixels each).")
         st.stop()
 
 records=rank_images(images)
