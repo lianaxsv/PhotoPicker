@@ -20,16 +20,18 @@ For each blurred case, compare:
 
 This is NOT evaluation on independently captured blurry/sharp photo pairs. The 0.5 gate was selected after inspecting results from some of these same sources, including the secondary cohort, so those secondary findings **are not independent calibration validation**. We do not claim a genuine blind held-out success rate.
 
-## Measured outcomes from local execution
+## Measured outcomes from GitHub Actions CI (source of record)
+
+The earlier local run gave slightly more favorable numbers (20/24 raw wins, 14 gated attempts, no gated harms). Re-execution on GitHub Actions with the actual committed implementation measured the values below, which supersede those preliminary figures.
 
 | Condition / cohort | N | Input MAE | Blind candidate MAE | Gated candidate MAE |
 |---|---:|---:|---:|---:|
-| Development sources | 12 | 10.067 | 8.888 | 8.901 |
-| Secondary sources | 12 | 9.768 | 9.263 | 9.107 |
-| Combined | 24 | **9.917** | **9.076** | **9.004** |
+| Development sources | 12 | 10.062 | 8.933 | 8.897 |
+| Secondary sources | 12 | 9.768 | 9.262 | 9.097 |
+| Combined | 24 | **9.915** | **9.098** | **8.997** |
 
-- The raw blind-kernel candidate lowered MAE in **20/24** cases but worsened **4/24**.
-- The confidence gate attempted 14 of 24 controlled cases and withheld the other 10. In this reused set, no accepted case increased MAE, but **this may reflect tuning on the evaluated examples**.
+- The raw blind-kernel candidate lowered MAE in **19/24** cases but worsened **5/24**.
+- The confidence gate attempted 16 of 24 controlled cases and withheld the other 8. **One accepted case increased MAE.** These results are exploratory and the confidence gate was tuned with visibility into some evaluation examples.
 - The gate rejected all **8/8 unblurred original sources** in the tested set.
 - The user's previously supplied real motion-blurred birthday-cake photo was evaluated **locally only**, without storing it in GitHub. The model's top candidate had score **0.142**, below 0.5; it correctly abstained and left the photo unchanged. Without an aligned sharp reference there is no quantitative evidence that the inferred PSF would improve it.
 
