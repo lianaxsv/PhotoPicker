@@ -61,3 +61,30 @@ def test_auto_can_still_correct_clear_underexposure():
     output,meta=enhance_image(image,mode='auto')
     assert output.shape==image.shape
     assert meta['after']['brightness']>analysis['brightness']
+
+
+def test_motion_blur_below_edit_risk_but_above_detection_cutoff():
+    # Deliberately show different intents: 'blur classification' remains 75;
+    # 'should we risk enhancement?' is conservatively protected below 150.
+    from skimage import data
+    from photo_quality.core import DEFAULT_THRESHOLDS, DETAIL_RISK_SHARPNESS
+    photo=cv2.cvtColor(cv2.resize(data.astronaut(),(320,320)),cv2.COLOR_RGB2BGR)
+    motion=cv2.filter2D(photo,-1,motion_psf(9,0),borderType=cv2.BORDER_REFLECT_101)
+    metrics=analyze_image(motion)
+    assert DEFAULT_THRESHOLDS['blur']==75.0
+    assert DEFAULT_THRESHOLDS['blur'] < metrics['sharpness'] < DETAIL_RISK_SHARPNESS
+    assert 'possibly_blurry' not in metrics['issues']
+    preview,meta=enhance_studio(motion,intensity=.8,style='Balanced')
+    assert np.array_equal(preview,motion)
+    assert meta['severe_blur_safeguard']
+
+
+def test_clean_high_detail_photo_can_still_use_balanced_preset():
+    from skimage import data
+    image=cv2.cvtColor(cv2.resize(data.astronaut(),(320,320)),cv2.COLOR_RGB2BGR)
+    original=analyze_image(image)
+    assert original['sharpness']>=150
+    assert 'low_contrast' not in original['issues']
+    edited,meta=enhance_studio(image,intensity=.8,style='Balanced')
+    assert not meta.get('severe_blur_safeguard',False)
+    assert not np.array_equal(image,edited)
