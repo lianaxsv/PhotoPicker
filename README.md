@@ -71,3 +71,12 @@ Iteration 9 compared 24 **controlled synthetic motion-blur conditions from eight
 ## Remaining limitations
 
 Real motion PSFs are unknown, blur detection is imperfect and sensitive to scene texture, and user-perceived photo quality has not been validated on a large genuinely independent set. Future work includes camera-photo/human-rating evaluation, automatic kernel estimation or a licensed restoration model, and comprehensive manual mobile UI testing. Never interpret larger Laplacian scores as proof of recovered detail.
+
+
+## Iteration 10 — safer default enhancement
+
+Automatic filters no longer run if **potential detail loss** is detected: Laplacian variance below an *editing risk* threshold of 150, or a low-contrast warning. This safeguard is intentionally separate from the unchanged blur *classification* threshold of 75. Explicit manual filters and the Streamlit override remain available.
+
+On 24 controlled synthetic-motion cases derived from eight photographs, previous Auto had mean reference-image MAE 25.76 (worsening 12/24); guarded Auto preserved the input and retained MAE 9.92 (0/24 worsened). Guarded Balanced also preserved 24/24 cases. Four of eight unblurred reference photographs were conservatively left unedited, which may be overly cautious. These are **not real-world deblurring wins**: the rule keeps original pixels rather than recovering lost detail.
+
+Run the reproducible evaluation with `python scripts/evaluate_iteration_10.py results/iteration_10`. See `docs/iterations/iteration_10_auto_safety.md` for the protocol, results, limitations, and commits.
