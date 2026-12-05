@@ -70,7 +70,8 @@ def sample_gallery():
         "05 · Overexposed":np.clip(img.astype(np.float32)*1.5+40,0,255).astype(np.uint8),
     }
 
-st.markdown("""<div class="pick-hero"><div class="pick-eyebrow">PhotoPick / Photo studio</div><h1>Every moment. Your best shot.</h1><p>Check a single photo, find the best shot from a session, or refine your favorites.</p></div>""",unsafe_allow_html=True)
+st.markdown("""<div class="pick-hero"><div class="pick-eyebrow">PhotoPick / Photo studio</div><p>Check a single photo, find the best shot from a session, or refine your favorites.</p></div>""",unsafe_allow_html=True)
+st.title("Every moment. Your best shot.")
 st.caption("PHOTO CHECK   /   BEST SHOT   /   ENHANCEMENT STUDIO")
 source=st.radio("Start a session",["Sample gallery","Upload photos"],horizontal=True)
 uploads=st.file_uploader("Add photos from the same moment",type=["png","jpg","jpeg","webp","heic","heif"],accept_multiple_files=True,help="Select multiple similar photos from one session for the most useful comparison.") if source=="Upload photos" else []
