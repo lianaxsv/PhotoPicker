@@ -11,7 +11,8 @@ from photo_quality.ingest import decode_upload, load_uploads, MAX_UPLOAD_BYTES, 
 def _jpeg(size=(30,20),exif=None):
     im=Image.new('RGB',size,(220,30,10))
     output=BytesIO()
-    im.save(output,format='JPEG',exif=exif)
+    options={'exif':exif} if exif is not None else {}
+    im.save(output,format='JPEG',**options)
     return output.getvalue()
 
 
