@@ -139,7 +139,8 @@ def encode_jpeg(image: np.ndarray, quality: int = 95) -> bytes:
         raise ValueError('Failed to encode JPEG')
     return encoded.tobytes()
 
-def enhance_studio(image: np.ndarray, intensity: float = 0.75, style: str = 'Balanced') -> tuple[np.ndarray, dict]:
+def enhance_studio(image: np.ndarray, intensity: float = 0.75, style: str = 'Balanced',
+                   allow_severe_blur_edit: bool = False) -> tuple[np.ndarray, dict]:
     """Strength-controlled photo enhancement using tone mapping, CLAHE and selective sharpening."""
     if not 0 <= intensity <= 1:
         raise ValueError('intensity must be in [0,1]')
@@ -149,6 +150,13 @@ def enhance_studio(image: np.ndarray, intensity: float = 0.75, style: str = 'Bal
     before = analyze_image(source)
     if intensity == 0:
         return source.copy(), {'before': before, 'after': before, 'applied': [], 'mean_absolute_change': 0.0}
+    # Blur flags are heuristic. Default to preserving the original instead of
+    # applying contrast/sharpness that can make motion blur more objectionable.
+    if 'possibly_blurry' in before['issues'] and not allow_severe_blur_edit:
+        return source.copy(), {'before': before, 'after': before,
+            'applied': ['Blur detected; keeping original unless user overrides'],
+            'mean_absolute_change': 0.0, 'severe_blur_safeguard': True}
+
     lab = cv2.cvtColor(source, cv2.COLOR_BGR2LAB)
     lum, a, b = cv2.split(lab)
     mean = float(lum.mean())
