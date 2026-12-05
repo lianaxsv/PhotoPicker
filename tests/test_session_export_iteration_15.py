@@ -68,3 +68,19 @@ def test_full_phone_upload_to_export():
         assert 'rankings.csv' in names
         assert 'export_manifest.csv' in names
         assert sum(name.endswith('.jpg') for name in names)==2
+
+
+def test_streamlit_switch_resets_risky_widgets():
+    from streamlit.testing.v1 import AppTest
+    app=AppTest.from_file('app.py',default_timeout=100).run()
+    assert not app.exception
+    assert len(app.checkbox)>=2 and len(app.button)>=2
+    app.checkbox[0].set_value(True).run()
+    app.checkbox[1].set_value(True).run()
+    assert app.checkbox[0].value is True
+    assert app.checkbox[1].value is True
+    # Selecting a different gallery thumbnail must reset both risky controls.
+    app.button[1].click().run()
+    assert not app.exception
+    assert app.checkbox[0].value is False
+    assert app.checkbox[1].value is False
