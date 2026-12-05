@@ -70,13 +70,14 @@ def sample_gallery():
         "05 · Overexposed":np.clip(img.astype(np.float32)*1.5+40,0,255).astype(np.uint8),
     }
 
-st.markdown("""<div class="pick-hero"><div class="pick-eyebrow">PhotoPick / Photo studio</div><p>Check a single photo, find the best shot from a session, or refine your favorites.</p></div>""",unsafe_allow_html=True)
+st.markdown('<div class="pick-eyebrow">◉ &nbsp; PHOTOPICK. / PERSONAL PHOTO STUDIO</div>',unsafe_allow_html=True)
 st.title("Every moment. Your best shot.")
+st.write("Find, refine and keep the photos you love.")
 st.caption("PHOTO CHECK   /   BEST SHOT   /   ENHANCEMENT STUDIO")
-source=st.radio("Start a session",["Sample gallery","Upload photos"],horizontal=True)
+source=st.radio("Start a session",["Sample gallery","Upload photos"],horizontal=True,help="Try the sample or import one or more photos.")
 uploads=st.file_uploader("Add photos from the same moment",type=["png","jpg","jpeg","webp","heic","heif"],accept_multiple_files=True,help="Select multiple similar photos from one session for the most useful comparison.") if source=="Upload photos" else []
 with st.sidebar:
-    st.header("Enhancement studio")
+    st.header("Studio controls")
     preset=st.selectbox("Look",["Balanced","Natural","Vivid"])
     strength=st.slider("Correction strength",0,100,80,5)
     st.caption("Photos with uncertain detail (blur or low contrast) are preserved by default; these filters cannot reconstruct lost detail.")
@@ -141,13 +142,22 @@ with best_tab:
                 st.caption(f"{rec['quality_score']:.1f}/100")
     st.subheader("Compare your session")
     st.caption("Ranked from highest to lowest technical quality. Choose any photo to refine below.")
-    for start in range(0,len(records),3):
+    page_size=12
+    pages=max(1,(len(records)+page_size-1)//page_size)
+    page=st.selectbox("Gallery page",list(range(1,pages+1)),format_func=lambda p:f"{p} of {pages}") if pages>1 else 1
+    first=(page-1)*page_size
+    for start in range(first,min(first+page_size,len(records)),3):
         cols=st.columns(3)
-        for offset,(col, record) in enumerate(zip(cols,records[start:start+3])):
+        for offset,(col, record) in enumerate(zip(cols,records[start:min(start+3,first+page_size)])):
             name=record["filename"]
             with col:
                 st.markdown(f'<div class="pick-rank">#{start+offset+1:02d} {" · TOP PICK" if start+offset==0 else ""}</div>',unsafe_allow_html=True)
-                st.image(rgb(images[name]),use_container_width=True)
+                thumb=images[name]
+                h,w=thumb.shape[:2]
+                if max(h,w)>720:
+                    scale=720/max(h,w)
+                    thumb=cv2.resize(thumb,(max(1,round(w*scale)),max(1,round(h*scale))),interpolation=cv2.INTER_AREA)
+                st.image(rgb(thumb),use_container_width=True)
                 st.write(f"**{name}** · {record['quality_score']:.1f}/100")
                 st.caption(", ".join(record["issues"]) or "No significant issues")
                 st.button("Selected ✓" if selected==name else "Open in studio",
@@ -159,6 +169,7 @@ with best_tab:
 with studio_tab:
     st.divider()
     st.subheader("Refine your favorite")
+    st.caption("Choose a look and correction strength in Studio controls, then compare and download.")
     original=images[selected]
     corrected,info=enhance_studio(original,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
     if info.get("severe_blur_safeguard"):
