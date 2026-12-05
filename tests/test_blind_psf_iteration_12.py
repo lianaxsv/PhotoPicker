@@ -47,3 +47,11 @@ def test_invalid_image_is_rejected():
         estimate_motion_psf(None)
     with pytest.raises(ValueError):
         estimate_motion_psf(np.zeros((80,80,3),dtype=np.float32))
+
+
+def test_unblurred_reference_is_rejected_by_gate():
+    img=_reference()
+    meta=estimate_motion_psf(img)
+    assert meta['accepted'] is False
+    result,meta=try_blind_motion_deblur(img)
+    assert np.array_equal(result,img)
