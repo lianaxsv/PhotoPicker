@@ -66,8 +66,8 @@ def sample_gallery():
         "05 · Overexposed":np.clip(img.astype(np.float32)*1.5+40,0,255).astype(np.uint8),
     }
 
-st.markdown("""<div class="pick-hero"><div class="pick-eyebrow">PhotoPick / Your photo session</div><h1>Find your best shot.</h1><p>Upload photos from one moment. Compare technical quality, choose a favorite, and refine it.</p></div>""",unsafe_allow_html=True)
-st.caption("01  Add photos     /     02  Choose your favorite     /     03  Refine & save")
+st.markdown("""<div class="pick-hero"><div class="pick-eyebrow">PhotoPick / Photo studio</div><h1>Good photos. Better choices.</h1><p>Check a single photo, find the best shot from a session, or refine your favorites.</p></div>""",unsafe_allow_html=True)
+st.caption("PHOTO CHECK   /   BEST SHOT   /   ENHANCEMENT STUDIO")
 source=st.radio("Start a session",["Sample gallery","Upload photos"],horizontal=True)
 uploads=st.file_uploader("Add photos from the same moment",type=["png","jpg","jpeg","webp","heic","heif"],accept_multiple_files=True,help="Select multiple similar photos from one session for the most useful comparison.") if source=="Upload photos" else []
 with st.sidebar:
@@ -102,81 +102,105 @@ b.metric("Best score",f"{records[0]['quality_score']:.0f}/100")
 c.metric("Flagged",sum(bool(x["issues"]) for x in records))
 d.metric("Selected rank",next(i for i,r in enumerate(records,1) if r["filename"]==selected))
 
-winner=records[0]
-st.markdown('<div class="pick-winner"><div class="pick-eyebrow">Top technical pick</div><strong>'+html.escape(winner["filename"])+'</strong> · '+f'{winner["quality_score"]:.1f}/100'+'<br>'+html.escape(", ".join(winner["issues"]) or "No significant issues detected")+'</div>',unsafe_allow_html=True)
-hero_left,hero_right=st.columns([2,1])
-with hero_left:
-    st.image(rgb(images[winner["filename"]]),use_container_width=True)
-with hero_right:
-    st.subheader("Your standout shot")
-    st.write("Recommended using sharpness, exposure, contrast and quality penalties.")
-    st.caption("Technical quality is not the same as artistic preference, expression or composition. You can choose any shot.")
-st.subheader("Compare your session")
-st.caption("Ranked from highest to lowest technical quality. Choose any photo to refine below.")
-for start in range(0,len(records),3):
-    cols=st.columns(3)
-    for offset,(col, record) in enumerate(zip(cols,records[start:start+3])):
-        name=record["filename"]
-        with col:
-            st.markdown(f'<div class="pick-rank">#{start+offset+1:02d} {" · TOP PICK" if start+offset==0 else ""}</div>',unsafe_allow_html=True)
-            st.image(rgb(images[name]),use_container_width=True)
-            st.write(f"**{name}** · {record['quality_score']:.1f}/100")
-            st.caption(", ".join(record["issues"]) or "No significant issues")
-            st.button("Selected ✓" if selected==name else "Open in studio",
-                      disabled=selected==name,key="gallery_"+name,
-                      use_container_width=True,
-                      on_click=photo_selection_state,
-                      args=(st.session_state,name))
-
-st.divider()
-st.subheader("Refine your favorite")
-original=images[selected]
-corrected,info=enhance_studio(original,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
-if info.get("severe_blur_safeguard"):
-    st.warning("Potentially unreliable detail (blur or low contrast). Original preserved by default; contrast adjustments could make it look worse.")
-with st.expander("Experimental motion deblur (manual kernel)",expanded=False):
-    st.caption("Try Richardson–Lucy with an estimated motion direction/length. Incorrect settings can introduce halos and noise. This is not guaranteed recovery.")
-    use_rl=st.checkbox("Preview motion deblur",value=False,key="motion_deblur_enabled")
-    rl_length=st.slider("Motion length (pixels)",3,41,13,2)
-    rl_angle=st.slider("Motion angle (degrees)",-90,90,0,5)
-    rl_steps=st.slider("Deconvolution iterations",1,20,8)
-    rl_blend=st.slider("Deblur blend",0,100,75,5)
-if use_rl:
-    corrected=richardson_lucy_luma(original,rl_length,rl_angle,rl_steps,rl_blend/100)
-    info=dict(info)
-    info["after"]=analyze_image(corrected)
-    info["applied"]=[f"Experimental Richardson–Lucy: length {rl_length}, angle {rl_angle}, iterations {rl_steps}"]
-    info["mean_absolute_change"]=float(np.mean(np.abs(corrected.astype(np.float32)-original.astype(np.float32))))
-
-st.write(f"**{selected}** · {preset} · {strength}% strength")
-comparison=st.radio("Compare",["Side by side","Reveal slider","Difference map"],horizontal=True)
-if comparison=="Side by side":
-    left,right=st.columns(2)
-    left.image(rgb(original),caption="Before",use_container_width=True)
-    right.image(rgb(corrected),caption="After",use_container_width=True)
-elif comparison=="Reveal slider":
-    reveal=st.slider("Enhanced portion (%)",0,100,50)
-    split=int(original.shape[1]*reveal/100)
-    combo=original.copy()
-    combo[:,:split]=corrected[:,:split]
-    cv2.line(combo,(split,0),(split,original.shape[0]-1),(255,255,255),max(2,original.shape[1]//200))
-    st.image(rgb(combo),caption="Enhanced (left) / Original (right)",use_container_width=True)
-else:
-    diff=cv2.absdiff(original,corrected)
-    boosted=np.clip(diff.astype(np.float32)*4,0,255).astype(np.uint8)
-    left,right=st.columns(2)
-    left.image(rgb(corrected),caption="Enhanced",use_container_width=True)
-    right.image(rgb(boosted),caption="Pixel difference ×4",use_container_width=True)
-
-m1,m2,m3=st.columns(3)
-m1.metric("Mean pixel change",f"{info['mean_absolute_change']:.1f}/255")
-m2.metric("Brightness",f"{info['after']['brightness']:.1f}",f"{info['after']['brightness']-info['before']['brightness']:+.1f}")
-m3.metric("Heuristic score",f"{info['after']['quality_score']:.1f}",f"{info['after']['quality_score']-info['before']['quality_score']:+.1f}")
-st.caption("A larger pixel change or heuristic score is not proof of better perceived image quality.")
-st.write("**Issues:**",", ".join(info["before"]["issues"]) or "None")
-st.write("**Applied:**"," → ".join(info["applied"]) or "None")
-st.download_button("Download enhanced photo",encode_jpeg(corrected),file_name=Path(selected).stem+"_enhanced.jpg",mime="image/jpeg",type="primary")
-
+check_tab,best_tab,studio_tab=st.tabs(["Photo Check","Best Shot","Enhancement Studio"])
+with check_tab:
+    st.subheader("Understand your photos")
+    st.caption("Select any image to see its technical quality and detected issues.")
+    check_name=st.selectbox("Photo to inspect",names,key="check_photo")
+    check_record=next(r for r in records if r["filename"]==check_name)
+    check_left,check_right=st.columns([2,1])
+    with check_left:
+        st.image(rgb(images[check_name]),use_container_width=True)
+    with check_right:
+        st.metric("Technical quality",f"{check_record['quality_score']:.1f}/100")
+        st.write(", ".join(check_record["issues"]) or "No significant issues detected")
+        st.caption("Sharpness, exposure and contrast are technical indicators, not artistic judgments.")
+        st.button("Select for editing",key="check_edit",on_click=photo_selection_state,args=(st.session_state,check_name))
+with best_tab:
+    winner=records[0]
+    st.markdown('<div class="pick-winner"><div class="pick-eyebrow">Top technical pick</div><strong>'+html.escape(winner["filename"])+'</strong> · '+f'{winner["quality_score"]:.1f}/100'+'<br>'+html.escape(", ".join(winner["issues"]) or "No significant issues detected")+'</div>',unsafe_allow_html=True)
+    hero_left,hero_right=st.columns([2,1])
+    with hero_left:
+        st.image(rgb(images[winner["filename"]]),use_container_width=True)
+    with hero_right:
+        st.subheader("Your standout shot")
+        st.write("Recommended using sharpness, exposure, contrast and quality penalties.")
+        st.caption("Technical quality is not the same as artistic preference, expression or composition. You can choose any shot.")
+    st.subheader("Compare finalists")
+    finalists=st.multiselect("Choose up to three shots to compare", [r["filename"] for r in records],default=[r["filename"] for r in records[:min(3,len(records))]],max_selections=3)
+    if finalists:
+        for col,name in zip(st.columns(len(finalists)),finalists):
+            with col:
+                st.image(rgb(images[name]),caption=name,use_container_width=True)
+                rec=next(r for r in records if r["filename"]==name)
+                st.caption(f"{rec['quality_score']:.1f}/100")
+    st.subheader("Compare your session")
+    st.caption("Ranked from highest to lowest technical quality. Choose any photo to refine below.")
+    for start in range(0,len(records),3):
+        cols=st.columns(3)
+        for offset,(col, record) in enumerate(zip(cols,records[start:start+3])):
+            name=record["filename"]
+            with col:
+                st.markdown(f'<div class="pick-rank">#{start+offset+1:02d} {" · TOP PICK" if start+offset==0 else ""}</div>',unsafe_allow_html=True)
+                st.image(rgb(images[name]),use_container_width=True)
+                st.write(f"**{name}** · {record['quality_score']:.1f}/100")
+                st.caption(", ".join(record["issues"]) or "No significant issues")
+                st.button("Selected ✓" if selected==name else "Open in studio",
+                          disabled=selected==name,key="gallery_"+name,
+                          use_container_width=True,
+                          on_click=photo_selection_state,
+                          args=(st.session_state,name))
+    
+with studio_tab:
+    st.divider()
+    st.subheader("Refine your favorite")
+    original=images[selected]
+    corrected,info=enhance_studio(original,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
+    if info.get("severe_blur_safeguard"):
+        st.warning("Potentially unreliable detail (blur or low contrast). Original preserved by default; contrast adjustments could make it look worse.")
+    with st.expander("Experimental motion deblur (manual kernel)",expanded=False):
+        st.caption("Try Richardson–Lucy with an estimated motion direction/length. Incorrect settings can introduce halos and noise. This is not guaranteed recovery.")
+        use_rl=st.checkbox("Preview motion deblur",value=False,key="motion_deblur_enabled")
+        rl_length=st.slider("Motion length (pixels)",3,41,13,2)
+        rl_angle=st.slider("Motion angle (degrees)",-90,90,0,5)
+        rl_steps=st.slider("Deconvolution iterations",1,20,8)
+        rl_blend=st.slider("Deblur blend",0,100,75,5)
+    if use_rl:
+        corrected=richardson_lucy_luma(original,rl_length,rl_angle,rl_steps,rl_blend/100)
+        info=dict(info)
+        info["after"]=analyze_image(corrected)
+        info["applied"]=[f"Experimental Richardson–Lucy: length {rl_length}, angle {rl_angle}, iterations {rl_steps}"]
+        info["mean_absolute_change"]=float(np.mean(np.abs(corrected.astype(np.float32)-original.astype(np.float32))))
+    
+    st.write(f"**{selected}** · {preset} · {strength}% strength")
+    comparison=st.radio("Compare",["Side by side","Reveal slider","Difference map"],horizontal=True)
+    if comparison=="Side by side":
+        left,right=st.columns(2)
+        left.image(rgb(original),caption="Before",use_container_width=True)
+        right.image(rgb(corrected),caption="After",use_container_width=True)
+    elif comparison=="Reveal slider":
+        reveal=st.slider("Enhanced portion (%)",0,100,50)
+        split=int(original.shape[1]*reveal/100)
+        combo=original.copy()
+        combo[:,:split]=corrected[:,:split]
+        cv2.line(combo,(split,0),(split,original.shape[0]-1),(255,255,255),max(2,original.shape[1]//200))
+        st.image(rgb(combo),caption="Enhanced (left) / Original (right)",use_container_width=True)
+    else:
+        diff=cv2.absdiff(original,corrected)
+        boosted=np.clip(diff.astype(np.float32)*4,0,255).astype(np.uint8)
+        left,right=st.columns(2)
+        left.image(rgb(corrected),caption="Enhanced",use_container_width=True)
+        right.image(rgb(boosted),caption="Pixel difference ×4",use_container_width=True)
+    
+    m1,m2,m3=st.columns(3)
+    m1.metric("Mean pixel change",f"{info['mean_absolute_change']:.1f}/255")
+    m2.metric("Brightness",f"{info['after']['brightness']:.1f}",f"{info['after']['brightness']-info['before']['brightness']:+.1f}")
+    m3.metric("Heuristic score",f"{info['after']['quality_score']:.1f}",f"{info['after']['quality_score']-info['before']['quality_score']:+.1f}")
+    st.caption("A larger pixel change or heuristic score is not proof of better perceived image quality.")
+    st.write("**Issues:**",", ".join(info["before"]["issues"]) or "None")
+    st.write("**Applied:**"," → ".join(info["applied"]) or "None")
+    st.download_button("Download enhanced photo",encode_jpeg(corrected),file_name=Path(selected).stem+"_enhanced.jpg",mime="image/jpeg",type="primary")
+    
 st.divider()
 st.subheader("Ranking details")
 table=pd.DataFrame([{"Rank":i,"Photo":r["filename"],"Score":r["quality_score"],"Sharpness":r["sharpness"],
