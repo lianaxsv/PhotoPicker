@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from photo_quality.core import analyze_image, rank_images, decode_image, encode_jpeg, enhance_studio
+from photo_quality.deblur import richardson_lucy_luma
 
 st.set_page_config(page_title="PhotoPick · Photo Studio", page_icon="📷", layout="wide")
 st.markdown("""<style>
@@ -55,7 +56,8 @@ with st.sidebar:
     st.header("Enhancement studio")
     preset=st.selectbox("Look",["Balanced","Natural","Vivid"])
     strength=st.slider("Correction strength",0,100,80,5)
-    st.caption("Quality metrics are heuristics. Severe blur and clipped detail are not generally recoverable.")
+    st.caption("Blurred photos are kept unchanged by default; contrast is not deblurring.")
+    allow_blur_color=st.checkbox("Allow contrast edits on blur-flagged photos",value=False)
 
 if source=="Sample gallery":
     images=sample_gallery()
@@ -101,7 +103,23 @@ for start in range(0,len(records),3):
 st.divider()
 st.subheader("Enhancement studio")
 original=images[selected]
-corrected,info=enhance_studio(original,intensity=strength/100,style=preset)
+corrected,info=enhance_studio(original,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
+if info.get("severe_blur_safeguard"):
+    st.warning("Blur detected. No ordinary filter is recommended: boosting contrast can make blur look worse.")
+with st.expander("Experimental motion deblur (manual kernel)",expanded=False):
+    st.caption("Try Richardson–Lucy with an estimated motion direction/length. Incorrect settings can introduce halos and noise. This is not guaranteed recovery.")
+    use_rl=st.checkbox("Preview motion deblur",value=False)
+    rl_length=st.slider("Motion length (pixels)",3,41,13,2)
+    rl_angle=st.slider("Motion angle (degrees)",-90,90,0,5)
+    rl_steps=st.slider("Deconvolution iterations",1,20,8)
+    rl_blend=st.slider("Deblur blend",0,100,75,5)
+if use_rl:
+    corrected=richardson_lucy_luma(original,rl_length,rl_angle,rl_steps,rl_blend/100)
+    info=dict(info)
+    info["after"]=analyze_image(corrected)
+    info["applied"]=[f"Experimental Richardson–Lucy: length {rl_length}, angle {rl_angle}, iterations {rl_steps}"]
+    info["mean_absolute_change"]=float(np.mean(np.abs(corrected.astype(np.float32)-original.astype(np.float32))))
+
 st.write(f"**{selected}** · {preset} · {strength}% strength")
 comparison=st.radio("Compare",["Side by side","Reveal slider","Difference map"],horizontal=True)
 if comparison=="Side by side":
@@ -141,7 +159,7 @@ with st.expander("Download complete gallery"):
     buf=io.BytesIO()
     with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED) as archive:
         for name,img in images.items():
-            edited,_=enhance_studio(img,intensity=strength/100,style=preset)
+            edited,_=enhance_studio(img,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
             archive.writestr(Path(name).stem+"_enhanced.jpg",encode_jpeg(edited))
         archive.writestr("rankings.csv",table.to_csv(index=False))
     st.download_button("Download ZIP with edited images and rankings",buf.getvalue(),
