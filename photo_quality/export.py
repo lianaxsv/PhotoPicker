@@ -1,7 +1,7 @@
 """Safe, reproducible PhotoPick gallery export.
 
 Always writes the exact selected preview pixels supplied by the Streamlit UI.
-Other photographs receive the current Studio settings. Individual output JPEG
+Other photographs receive the conservative Studio settings without copying the selected photo's risky override. Individual output JPEG
 names are unique, including when uploaded files share the same stem.
 """
 from __future__ import annotations
@@ -69,7 +69,7 @@ def build_export_zip(
                 operations = selected_operations or 'Selected UI preview'
             else:
                 edited,info = enhance_studio(image, intensity=intensity,
-                    style=preset,allow_severe_blur_edit=allow_detail_edit)
+                    style=preset,allow_severe_blur_edit=False)
                 source = f'{preset} studio preset'
                 operations = '; '.join(info['applied']) or 'No operation'
 
