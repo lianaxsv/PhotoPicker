@@ -110,6 +110,14 @@ def enhance_image(image: np.ndarray, mode: str = 'auto') -> tuple[np.ndarray, di
     applied: list[str] = []
     if mode not in {'auto', 'gamma', 'clahe', 'sharpen', 'none'}:
         raise ValueError(f'Unknown enhancement mode: {mode}')
+    # Low local contrast may result from defocus/motion, not inadequate
+    # tonal mapping. Never silently run gamma/CLAHE/sharpen on such photos.
+    # Explicit modes retain opt-in behavior for users who want the filters.
+    if mode == 'auto' and ({'possibly_blurry', 'low_contrast'} & set(before['issues'])):
+        return out, {'before': before, 'after': before,
+                     'applied': ['Uncertain detail: original preserved; manual filters available'],
+                     'detail_safeguard': True}
+
     if mode in {'auto', 'gamma'} and (mode == 'gamma' or 'underexposed' in before['issues'] or 'overexposed' in before['issues']):
         out, gamma = adaptive_gamma(out)
         applied.append(f'adaptive_gamma({gamma:.2f})')
@@ -152,9 +160,9 @@ def enhance_studio(image: np.ndarray, intensity: float = 0.75, style: str = 'Bal
         return source.copy(), {'before': before, 'after': before, 'applied': [], 'mean_absolute_change': 0.0}
     # Blur flags are heuristic. Default to preserving the original instead of
     # applying contrast/sharpness that can make motion blur more objectionable.
-    if 'possibly_blurry' in before['issues'] and not allow_severe_blur_edit:
+    if ({'possibly_blurry', 'low_contrast'} & set(before['issues'])) and not allow_severe_blur_edit:
         return source.copy(), {'before': before, 'after': before,
-            'applied': ['Blur detected; keeping original unless user overrides'],
+            'applied': ['Blur or low contrast may indicate lost detail; keeping original unless user overrides'],
             'mean_absolute_change': 0.0, 'severe_blur_safeguard': True}
 
     lab = cv2.cvtColor(source, cv2.COLOR_BGR2LAB)
