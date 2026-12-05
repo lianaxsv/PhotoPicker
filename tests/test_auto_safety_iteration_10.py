@@ -1,0 +1,62 @@
+"""Iteration 10 regression: Auto must not use tone/contrast as fake blur repair."""
+import cv2
+import numpy as np
+from photo_quality.core import analyze_image, enhance_image, enhance_studio
+from photo_quality.deblur import motion_psf
+
+
+def _blurred_dark_scene():
+    image=np.full((160,160,3),45,dtype=np.uint8)
+    cv2.rectangle(image,(28,25),(135,130),(95,110,125),-1)
+    cv2.circle(image,(80,75),22,(160,140,100),-1)
+    return cv2.filter2D(image,-1,motion_psf(19,25),borderType=cv2.BORDER_REFLECT_101)
+
+
+def test_auto_preserves_blur_with_multiple_defects():
+    image=_blurred_dark_scene()
+    issues=analyze_image(image)['issues']
+    assert 'possibly_blurry' in issues
+    assert 'underexposed' in issues
+    output,meta=enhance_image(image,mode='auto')
+    assert np.array_equal(output,image)
+    assert meta['after']==meta['before']
+    assert meta.get('detail_safeguard') is True
+
+
+def test_auto_preserves_low_contrast_without_sharpening():
+    image=np.full((160,160,3),120,dtype=np.uint8)
+    cv2.rectangle(image,(25,25),(130,130),(145,145,145),-1)
+    issues=analyze_image(image)['issues']
+    assert 'low_contrast' in issues
+    output,meta=enhance_image(image,'auto')
+    assert np.array_equal(output,image)
+    assert meta.get('detail_safeguard') is True
+
+
+def test_manual_gamma_remains_opt_in():
+    image=_blurred_dark_scene()
+    output,meta=enhance_image(image,mode='gamma')
+    assert not np.array_equal(output,image)
+    assert any('gamma' in a for a in meta['applied'])
+
+
+def test_studio_preserves_low_contrast_blur_risk():
+    image=np.full((160,160,3),120,dtype=np.uint8)
+    cv2.rectangle(image,(25,25),(130,130),(145,145,145),-1)
+    result,meta=enhance_studio(image,intensity=.8,style='Balanced')
+    assert np.array_equal(result,image)
+    assert meta.get('severe_blur_safeguard') is True
+    explicit,_=enhance_studio(image,intensity=.8,style='Balanced',allow_severe_blur_edit=True)
+    assert not np.array_equal(explicit,image)
+
+
+def test_auto_can_still_correct_clear_underexposure():
+    rng=np.random.default_rng(101)
+    image=rng.integers(0,150,(160,160,3),dtype=np.uint8)
+    analysis=analyze_image(image)
+    assert 'underexposed' in analysis['issues']
+    assert 'possibly_blurry' not in analysis['issues']
+    assert 'low_contrast' not in analysis['issues']
+    output,meta=enhance_image(image,mode='auto')
+    assert output.shape==image.shape
+    assert meta['after']['brightness']>analysis['brightness']
