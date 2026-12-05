@@ -20,21 +20,25 @@ if st.session_state.pop("reset_risky_controls_next_run", False):
     st.session_state["allow_risky_edits"] = False
 
 st.markdown("""<style>
-.block-container {max-width: 1200px;padding-top:2.5rem}
-[data-testid="stAppViewContainer"] {background:#faf9f6;color:#242522}
-[data-testid="stSidebar"] {background:#f0eee8}
-h1,h2,h3 {letter-spacing:-.045em}
-[data-testid="stButton"] button {border-radius:10px;font-weight:600}
-[data-testid="stFileUploaderDropzone"] {border:1px dashed #a6a99e;border-radius:16px;background:#fff}
-.pick-eyebrow {font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:#65745c;font-weight:700}
-.pick-hero {padding:1.6rem 0 1rem}
-.pick-hero h1 {font-size:clamp(2rem,5vw,3.5rem);margin:.25rem 0;line-height:1.08}
-.pick-hero p {color:#62665f;font-size:1.05rem;max-width:650px}
-.pick-winner {background:#e8eee2;border:1px solid #c9d6c0;border-radius:16px;padding:1.2rem;margin-bottom:1rem;color:#283e28}
-.pick-rank {font-size:.75rem;font-weight:700;color:#52644b;letter-spacing:.06em}
-@media(max-width:640px){.block-container{padding:1rem}.pick-hero{padding:.5rem 0}}
-[data-testid="stMetric"] {background:#f5f6fa;border-radius:12px;padding:12px;border:1px solid #e5e7eb}
-[data-testid="stImage"] img {border-radius:12px}
+.block-container {max-width:1240px;padding-top:2.5rem;padding-bottom:4rem}
+[data-testid="stAppViewContainer"] {background:#F8F5EE;color:#19233D}
+[data-testid="stSidebar"] {background:#E2E8FF}
+h1,h2,h3 {letter-spacing:-.045em;color:#19233D}
+[data-testid="stButton"] button,[data-testid="stDownloadButton"] button {border-radius:12px;font-weight:650;min-height:44px}
+[data-testid="stFileUploaderDropzone"] {border:1.5px dashed #2449DB;border-radius:20px;background:#fff;padding:1.4rem}
+.pick-eyebrow {font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:#2449DB;font-weight:750}
+.pick-hero {padding:2rem 2.2rem;margin-bottom:1rem;background:#fff;border:1px solid #E2E8FF;border-radius:24px}
+.pick-hero h1 {font-size:clamp(2rem,5vw,3.7rem);margin:.45rem 0;line-height:1.04;max-width:780px}
+.pick-hero p {color:#4B5875;font-size:1.05rem;max-width:650px;margin-bottom:0}
+.pick-winner {background:#E2E8FF;border:1px solid #C8D3FF;border-radius:18px;padding:1.3rem;margin-bottom:1rem;color:#19233D}
+.pick-rank {font-size:.75rem;font-weight:750;color:#2449DB;letter-spacing:.08em}
+[data-testid="stMetric"] {background:#fff;border-radius:16px;padding:14px;border:1px solid #E2E8FF}
+[data-testid="stImage"] img {border-radius:16px}
+[data-baseweb="tab-list"] {gap:8px;background:#fff;padding:6px;border-radius:14px;flex-wrap:wrap}
+[data-baseweb="tab"] {padding:10px 18px;border-radius:10px;font-weight:650}
+[data-baseweb="tab"][aria-selected="true"] {background:#E2E8FF;color:#2449DB}
+[data-testid="stExpander"] {background:#fff;border-radius:14px}
+@media(max-width:640px){.block-container{padding:1rem}.pick-hero{padding:1.2rem}[data-baseweb="tab"]{padding:8px 10px}}
 </style>""", unsafe_allow_html=True)
 
 def rgb(img):
@@ -66,7 +70,7 @@ def sample_gallery():
         "05 · Overexposed":np.clip(img.astype(np.float32)*1.5+40,0,255).astype(np.uint8),
     }
 
-st.markdown("""<div class="pick-hero"><div class="pick-eyebrow">PhotoPick / Photo studio</div><h1>Good photos. Better choices.</h1><p>Check a single photo, find the best shot from a session, or refine your favorites.</p></div>""",unsafe_allow_html=True)
+st.markdown("""<div class="pick-hero"><div class="pick-eyebrow">PhotoPick / Photo studio</div><h1>Every moment. Your best shot.</h1><p>Check a single photo, find the best shot from a session, or refine your favorites.</p></div>""",unsafe_allow_html=True)
 st.caption("PHOTO CHECK   /   BEST SHOT   /   ENHANCEMENT STUDIO")
 source=st.radio("Start a session",["Sample gallery","Upload photos"],horizontal=True)
 uploads=st.file_uploader("Add photos from the same moment",type=["png","jpg","jpeg","webp","heic","heif"],accept_multiple_files=True,help="Select multiple similar photos from one session for the most useful comparison.") if source=="Upload photos" else []
