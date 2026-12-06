@@ -29,6 +29,7 @@ def test_gallery_zip_does_not_reuse_selected_risky_override():
     selected=rng.integers(0,255,(128,128,3),dtype=np.uint8)
     other=np.full((128,128,3),60,dtype=np.uint8)
     cv2.circle(other,(64,64),44,(75,75,75),-1)
+    other=cv2.GaussianBlur(other,(0,0),6)  # blurry: the Studio guard keeps it unedited
     images={'chosen.jpg':selected,'other.jpg':other}
     preview,_=enhance_studio(selected,intensity=.8,style='Vivid',allow_severe_blur_edit=True)
     payload=build_export_zip(images,'chosen.jpg',preview,'Vivid',.8,True,'rank\n1\n','manual')

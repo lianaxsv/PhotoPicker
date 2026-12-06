@@ -9,7 +9,8 @@ CIS 5810, Group 46. PhotoPick ranks image quality, identifies common defects, an
 - Side-by-side, reveal-slider, and difference-map before/after comparisons.
 - Three enhancement styles: Natural, Balanced, and Vivid, with strength control.
 - Adaptive gamma correction, CLAHE on LAB luminance, and selective unsharp masking.
-- **Blur safety:** if the current detector flags blur, studio presets preserve the original photo by default; user can explicitly override.
+- **Blur safety:** if a photo looks blurry, Studio presets keep the original by default (brightening can't restore lost detail); the user can explicitly override. Dark or low-contrast photos with intact detail are edited.
+- **Dark photos:** strong brightening adds shadow noise reduction and restores colour saturation; deliberately dark low-key scenes (night sky, candle light) only get a gentle lift.
 - **Experimental motion deblur:** opt-in Richardson–Lucy with manual estimated blur length/direction, iterations, and strength. Not automatic or guaranteed recovery.
 - Batch downloads and ranking CSV export.
 - CLI image processing and tests.
@@ -23,7 +24,9 @@ python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The demo gallery displays **synthetic examples** of common image defects, so the app opens with content even without uploads. Choose **Upload photos** in the sidebar to analyze real photos.
+The sample gallery is a **computer-generated restaurant photo session** (`demo_photos/restaurant`, 16 frames: good shots, hand-shake and missed-focus blur, too dark, too bright, hazy). The frames are rendered and passed through a simulated phone camera; they are not real photographs. `ground_truth.csv` lists what each frame is meant to show. Choose **Upload photos** to analyze your own photos.
+
+Regenerate the session with `python scripts/generate_restaurant_demo.py` (about 40 seconds).
 
 ## Run tests
 
@@ -49,7 +52,7 @@ python evaluate.py /path/to/reference.jpg /path/to/output.csv
 
 The evaluation script creates controlled underexposures and compares fixed and adaptive gamma using MAE and PSNR. It is not a substitute for evaluation on a broad real-world dataset.
 
-The quality ranking is **heuristic**, not a learned aesthetic rating: 40% noise-aware sharpness, 35% exposure, 25% contrast, less clipping and noise penalties. Blur thresholds can depend on content and image dimensions.
+The quality ranking is **heuristic**, not a learned aesthetic rating: 40% noise-aware sharpness, 35% exposure, 25% contrast, less clipping and noise penalties. Metrics are measured at a standard size (long side at most 800 px) and sharpness is compensated for low contrast, but blur thresholds still depend on scene content.
 
 The project's original proposal includes measured gamma correction values on a controlled illustration. Later example journal results and AI-generated visual demonstrations should **not** be interpreted as measured benchmarks without reproducing the experiments. See `docs/README.md`.
 
@@ -59,6 +62,8 @@ The project's original proposal includes measured gamma correction values on a c
 - `photo_quality/core.py` — detection, ranking, filtering
 - `cli.py` — batch processing
 - `evaluate.py` — reproducible reference-based experiment
+- `demo_photos/restaurant/` — generated sample session used by the app's sample gallery
+- `scripts/generate_restaurant_demo.py` — renders that session with a simulated phone camera
 - `tests/` — automated tests
 - `docs/README.md` — methodological and iteration notes
 
@@ -70,7 +75,7 @@ Iteration 9 compared 24 **controlled synthetic motion-blur conditions from eight
 
 ## Remaining limitations
 
-Real motion PSFs are unknown, blur detection is imperfect and sensitive to scene texture, and user-perceived photo quality has not been validated on a large genuinely independent set. Future work includes camera-photo/human-rating evaluation, automatic kernel estimation or a licensed restoration model, and comprehensive manual mobile UI testing. Never interpret larger Laplacian scores as proof of recovered detail.
+Real motion PSFs are unknown, blur detection is imperfect and sensitive to scene texture, and user-perceived photo quality has not been validated on a large genuinely independent set. Future work includes camera-photo/human-rating evaluation, automatic kernel estimation or a licensed restoration model, and comprehensive manual mobile UI testing. Never interpret larger Laplacian scores as proof of recovered detail. Dark *and* blurry noisy photos are not reliably detected as blurry (pixel noise dominates the Laplacian), shallow depth of field can read as possible blur, and the Iteration 17 working size, contrast compensation and low-key rule were tuned partly on generated images.
 
 
 ## Iteration 10 — safer default enhancement
@@ -105,3 +110,10 @@ The Streamlit uploader accepts JPEG, PNG, WebP and HEIC/HEIF photos using the ma
 ## Iteration 15 — per-photo edit safety
 
 Manual motion-deblur and risky contrast overrides automatically reset when changing the selected photograph; an override chosen for one photo is never silently applied to the rest of a gallery ZIP. A new end-to-end regression test covers EXIF-oriented and duplicate uploads through ranking, preview, and safe ZIP export, plus a Streamlit interaction test. See `docs/iterations/iteration_15_photo_specific_safety.md`.
+
+
+## Iteration 17 — edit the photos that need it; restaurant demo session
+
+End-to-end testing found that the Studio and Auto almost never edited dark or low-contrast photos. The Iteration 10 guard treated low contrast as "lost detail", and Laplacian variance falls with the square of contrast, so dark photos also looked blurry. Sharpness is now measured at a standard size (long side ≤ 800 px) and compensated for low contrast. The guard withholds edits only for low sharpness, and low-key scenes get a gentle lift. Strong brightening restores saturation and reduces shadow noise instead of sharpening. Ranking now penalises blur (median-filtered, noise-compensated sharpness).
+
+On the generated restaurant session all 4 blurry shots are flagged and left unedited, and 11/12 others are edited (`main`: 4/12). The ranking puts no blurry shot in the top four (`main` ranked one #2). Noisy copies outrank clean originals in 6/69 cases (was 19/69). Trade-offs: the guard now protects 17/24 synthetic motion-blur cases (was 24/24, missing highly textured scenes), and clean or noisy low-contrast photos are now contrast-boosted. The app no longer uses Streamlit APIs scheduled for removal (`streamlit>=1.52,<2`), caches analysis, and builds the ZIP only on demand. The CLI reads HEIC with EXIF rotation. See `docs/iterations/iteration_17_demo_readiness.md` for the full before/after table and limitations, including that dark *and* blurry noisy photos are still not detected as blurry.

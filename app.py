@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import html
 import streamlit as st
-from photo_quality.core import analyze_image, rank_images, decode_image, encode_jpeg, enhance_studio
+from photo_quality.core import DETAIL_RISK_SHARPNESS, analyze_image, rank_images, encode_jpeg, enhance_studio
 from photo_quality.deblur import richardson_lucy_luma
 from photo_quality.export import build_export_zip
 from photo_quality.ingest import load_uploads
@@ -44,31 +44,26 @@ h1,h2,h3 {letter-spacing:-.045em;color:#19233D}
 def rgb(img):
     return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
-@st.cache_data
-def sample_gallery():
-    """Deterministic synthetic illustration of quality defects; not a real photo dataset."""
-    h,w=540,800
-    rng=np.random.default_rng(46)
-    img=np.zeros((h,w,3),dtype=np.uint8)
-    for y in range(h):
-        img[y,:]=(int(210+25*y/h), int(170+45*y/h),int(75+55*y/h))
-    cv2.circle(img,(620,120),65,(100,215,255),-1,cv2.LINE_AA)
-    cv2.rectangle(img,(0,380),(w,h),(65,115,55),-1)
-    for x in range(40,850,125):
-        top=170+(x*7)%130
-        cv2.rectangle(img,(x,top),(x+55,400),(95,135,125),-1)
-        for yy in range(top+25,380,47):
-            for xx in range(x+10,x+55,24):
-                cv2.rectangle(img,(xx,yy),(xx+10,yy+22),(35,65,60),-1)
-    cv2.ellipse(img,(220,390),(120,90),0,180,360,(30,105,20),-1)
-    img=cv2.addWeighted(img,.97,rng.integers(0,255,size=img.shape,dtype=np.uint8),.03,0)
-    return {
-        "01 · Reference (synthetic)":img,
-        "02 · Underexposed":np.clip(img.astype(np.float32)*.27,0,255).astype(np.uint8),
-        "03 · Low contrast":np.clip(img.astype(np.float32)*.32+88,0,255).astype(np.uint8),
-        "04 · Soft focus":cv2.GaussianBlur(img,(0,0),4),
-        "05 · Overexposed":np.clip(img.astype(np.float32)*1.5+40,0,255).astype(np.uint8),
-    }
+DEMO_FOLDER = Path(__file__).resolve().parent / "demo_photos" / "restaurant"
+PHOTO_TYPES = (".png", ".jpg", ".jpeg", ".webp", ".heic", ".heif")
+
+
+@st.cache_resource(show_spinner="Checking photos…", max_entries=4)
+def analyze_session(files: tuple[tuple[str, bytes], ...]):
+    """Decode and rank once per set of files; reruns from slider moves reuse it.
+
+    Cached objects are shared between reruns, so callers must not modify them.
+    """
+    images, warnings = load_uploads(list(files))
+    return images, warnings, (rank_images(images) if images else [])
+
+
+@st.cache_resource(show_spinner=False)
+def sample_files() -> tuple[tuple[str, bytes], ...]:
+    """The generated restaurant session (computer-rendered, not real photos)."""
+    return tuple((p.name, p.read_bytes()) for p in sorted(DEMO_FOLDER.iterdir())
+                 if p.suffix.lower() in PHOTO_TYPES)
+
 
 st.markdown('<div class="pick-eyebrow">◉ &nbsp; PHOTOPICK. / PERSONAL PHOTO STUDIO</div>',unsafe_allow_html=True)
 st.title("Every moment. Your best shot.")
@@ -78,17 +73,17 @@ source=st.radio("Start a session",["Sample gallery","Upload photos"],horizontal=
 uploads=st.file_uploader("Add photos from the same moment",type=["png","jpg","jpeg","webp","heic","heif"],accept_multiple_files=True,help="Select multiple similar photos from one session for the most useful comparison.") if source=="Upload photos" else []
 
 if source=="Sample gallery":
-    images=sample_gallery()
-    st.info("This gallery uses **synthetic demonstration images**, not benchmark data. Upload your own photos for actual analysis.")
+    images,warnings,records=analyze_session(sample_files())
+    st.info("Sample session: **computer-generated photos** of a restaurant meal, rendered with a simulated phone camera "
+            "(some shots blurry, some too dark or too bright). They are not real photos; upload your own for actual analysis.")
 else:
-    images,warnings=load_uploads([(file.name,file.getvalue()) for file in uploads or []])
-    for warning in warnings:
-        st.warning(warning)
-    if not images:
-        st.info("Upload JPEG, PNG, WebP, HEIC or HEIF photos (maximum 25 MB and 24 megapixels each).")
-        st.stop()
+    images,warnings,records=analyze_session(tuple((file.name,file.getvalue()) for file in uploads or []))
+for warning in warnings:
+    st.warning(warning)
+if not images:
+    st.info("Upload JPEG, PNG, WebP, HEIC or HEIF photos (maximum 25 MB and 24 megapixels each).")
+    st.stop()
 
-records=rank_images(images)
 names=list(images)
 if st.session_state.get("photopick_selected") not in images:
     st.session_state.photopick_selected=records[0]["filename"]
@@ -110,7 +105,7 @@ with check_tab:
     check_record=next(r for r in records if r["filename"]==check_name)
     check_left,check_right=st.columns([2,1])
     with check_left:
-        st.image(rgb(images[check_name]),use_container_width=True)
+        st.image(rgb(images[check_name]),width="stretch")
     with check_right:
         st.metric("Technical quality",f"{check_record['quality_score']:.1f}/100")
         st.write(", ".join(check_record["issues"]) or "No significant issues detected")
@@ -121,7 +116,7 @@ with best_tab:
     st.markdown('<div class="pick-winner"><div class="pick-eyebrow">Top technical pick</div><strong>'+html.escape(winner["filename"])+'</strong> · '+f'{winner["quality_score"]:.1f}/100'+'<br>'+html.escape(", ".join(winner["issues"]) or "No significant issues detected")+'</div>',unsafe_allow_html=True)
     hero_left,hero_right=st.columns([2,1])
     with hero_left:
-        st.image(rgb(images[winner["filename"]]),use_container_width=True)
+        st.image(rgb(images[winner["filename"]]),width="stretch")
     with hero_right:
         st.subheader("Your standout shot")
         st.write("Recommended using sharpness, exposure, contrast and quality penalties.")
@@ -131,7 +126,7 @@ with best_tab:
     if finalists:
         for col,name in zip(st.columns(len(finalists)),finalists):
             with col:
-                st.image(rgb(images[name]),caption=name,use_container_width=True)
+                st.image(rgb(images[name]),caption=name,width="stretch")
                 rec=next(r for r in records if r["filename"]==name)
                 st.caption(f"{rec['quality_score']:.1f}/100")
     st.subheader("Compare your session")
@@ -151,12 +146,12 @@ with best_tab:
                 if max(h,w)>720:
                     scale=720/max(h,w)
                     thumb=cv2.resize(thumb,(max(1,round(w*scale)),max(1,round(h*scale))),interpolation=cv2.INTER_AREA)
-                st.image(rgb(thumb),use_container_width=True)
+                st.image(rgb(thumb),width="stretch")
                 st.write(f"**{name}** · {record['quality_score']:.1f}/100")
                 st.caption(", ".join(record["issues"]) or "No significant issues")
                 st.button("Selected ✓" if selected==name else "Open in studio",
                           disabled=selected==name,key="gallery_"+name,
-                          use_container_width=True,
+                          width="stretch",
                           on_click=photo_selection_state,
                           args=(st.session_state,name))
     
@@ -168,13 +163,21 @@ with studio_tab:
         st.subheader("Studio controls")
         preset=st.selectbox("Look",["Balanced","Natural","Vivid"])
         strength=st.slider("Correction strength",0,100,80,5)
-        st.caption("Photos with uncertain detail (blur or low contrast) are preserved by default; these filters cannot reconstruct lost detail.")
-        allow_blur_color=st.checkbox("Allow contrast edits despite uncertain detail",value=False,key="allow_risky_edits")
+        st.caption("Photos that look blurry are kept unedited by default: brightening and contrast cannot restore lost detail and tend to make blur more obvious.")
+        allow_blur_color=st.checkbox("Edit anyway, even if the photo may be blurry",value=False,key="allow_risky_edits")
     
     original=images[selected]
     corrected,info=enhance_studio(original,intensity=strength/100,style=preset,allow_severe_blur_edit=allow_blur_color)
     if info.get("severe_blur_safeguard"):
-        st.warning("Potentially unreliable detail (blur or low contrast). Original preserved by default; contrast adjustments could make it look worse.")
+        detail=info["before"]["sharpness"]
+        if "possibly_blurry" in info["before"]["issues"]:
+            st.warning(f"This photo looks blurry (detail score {detail:.0f}), so it was left unedited. "
+                       "Filters can't recover lost detail; try another shot, the experimental motion deblur below, "
+                       "or tick *Edit anyway* to brighten it regardless.")
+        else:
+            st.warning(f"Detail is borderline (score {detail:.0f}, edits run automatically from {DETAIL_RISK_SHARPNESS:.0f}), "
+                       "so it was left unedited in case it is slightly blurred. Shallow-focus shots often score low. "
+                       "If it looks sharp to you, tick *Edit anyway*.")
     with st.expander("Experimental motion deblur (manual kernel)",expanded=False):
         st.caption("Try Richardson–Lucy with an estimated motion direction/length. Incorrect settings can introduce halos and noise. This is not guaranteed recovery.")
         use_rl=st.checkbox("Preview motion deblur",value=False,key="motion_deblur_enabled")
@@ -193,21 +196,21 @@ with studio_tab:
     comparison=st.radio("Compare",["Side by side","Reveal slider","Difference map"],horizontal=True)
     if comparison=="Side by side":
         left,right=st.columns(2)
-        left.image(rgb(original),caption="Before",use_container_width=True)
-        right.image(rgb(corrected),caption="After",use_container_width=True)
+        left.image(rgb(original),caption="Before",width="stretch")
+        right.image(rgb(corrected),caption="After",width="stretch")
     elif comparison=="Reveal slider":
         reveal=st.slider("Enhanced portion (%)",0,100,50)
         split=int(original.shape[1]*reveal/100)
         combo=original.copy()
         combo[:,:split]=corrected[:,:split]
         cv2.line(combo,(split,0),(split,original.shape[0]-1),(255,255,255),max(2,original.shape[1]//200))
-        st.image(rgb(combo),caption="Enhanced (left) / Original (right)",use_container_width=True)
+        st.image(rgb(combo),caption="Enhanced (left) / Original (right)",width="stretch")
     else:
         diff=cv2.absdiff(original,corrected)
         boosted=np.clip(diff.astype(np.float32)*4,0,255).astype(np.uint8)
         left,right=st.columns(2)
-        left.image(rgb(corrected),caption="Enhanced",use_container_width=True)
-        right.image(rgb(boosted),caption="Pixel difference ×4",use_container_width=True)
+        left.image(rgb(corrected),caption="Enhanced",width="stretch")
+        right.image(rgb(boosted),caption="Pixel difference ×4",width="stretch")
     
     m1,m2,m3=st.columns(3)
     m1.metric("Mean pixel change",f"{info['mean_absolute_change']:.1f}/255")
@@ -223,12 +226,14 @@ st.subheader("Ranking details")
 table=pd.DataFrame([{"Rank":i,"Photo":r["filename"],"Score":r["quality_score"],"Sharpness":r["sharpness"],
                      "Brightness":r["brightness"],"Contrast":r["contrast"],"Issues":", ".join(r["issues"]) or "None"}
                     for i,r in enumerate(records,1)])
-st.dataframe(table,hide_index=True,use_container_width=True)
+st.dataframe(table,hide_index=True,width="stretch")
 with st.expander("Download complete gallery"):
     st.caption("ZIP includes the exact selected preview (including experimental manual deblur if enabled). Other photos use the current Studio preset; motion settings are not reused on unrelated images.")
     selected_operations="; ".join(info.get("applied",[]))
-    zip_bytes=build_export_zip(images,selected,corrected,preset,strength/100,
-                               allow_blur_color,table.to_csv(index=False),selected_operations)
+    ranking_csv=table.to_csv(index=False)
+    # Built only when clicked (on a separate thread), not on every rerun.
     st.download_button("Download ZIP with current preview, gallery outputs and manifest",
-                       zip_bytes,file_name="photopick_results.zip",
+                       lambda: build_export_zip(images,selected,corrected,preset,strength/100,
+                                                allow_blur_color,ranking_csv,selected_operations),
+                       file_name="photopick_results.zip",
                        mime="application/zip")
