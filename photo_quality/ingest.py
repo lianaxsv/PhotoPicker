@@ -18,8 +18,12 @@ from pillow_heif import register_heif_opener
 register_heif_opener(thumbnails=False)
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
-MAX_IMAGE_PIXELS = 24_000_000
-ALLOWED_FORMATS = {'JPEG', 'PNG', 'WEBP', 'HEIF', 'HEIC'}
+# iPhone "24 MP" photos are 5712x4284 (24.5 MP) and 48 MP ones 8064x6048.
+MAX_IMAGE_PIXELS = 50_000_000
+# Pillow reports JPEGs that embed extra images (such as the HDR gain map in
+# recent iPhone JPEGs, or camera multi-picture files) as 'MPO'; the first
+# frame is the ordinary photo, and Image.open decodes that frame.
+ALLOWED_FORMATS = {'JPEG', 'MPO', 'PNG', 'WEBP', 'HEIF', 'HEIC'}
 
 
 def decode_upload(content: bytes) -> np.ndarray:
@@ -34,7 +38,7 @@ def decode_upload(content: bytes) -> np.ndarray:
                 raise ValueError('Unsupported image format (JPEG, PNG, WebP and HEIC only)')
             width,height=loaded.size
             if width<=0 or height<=0 or width*height>MAX_IMAGE_PIXELS:
-                raise ValueError('Image pixel dimensions exceed 24 million pixel limit')
+                raise ValueError(f'Image is larger than the {MAX_IMAGE_PIXELS // 1_000_000} megapixel limit')
             # EXIF orientation is frequently set by phone cameras.
             oriented=ImageOps.exif_transpose(loaded)
             if oriented.mode in ('RGBA','LA') or 'transparency' in oriented.info:

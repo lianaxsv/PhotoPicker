@@ -23,14 +23,32 @@ def test_auto_preserves_blur_with_multiple_defects():
     assert meta.get('detail_safeguard') is True
 
 
-def test_auto_preserves_low_contrast_without_sharpening():
+def _flat_scene(blur_sigma=0.0):
     image=np.full((160,160,3),120,dtype=np.uint8)
     cv2.rectangle(image,(25,25),(130,130),(145,145,145),-1)
+    return cv2.GaussianBlur(image,(0,0),blur_sigma) if blur_sigma else image
+
+
+def test_auto_preserves_blurred_low_contrast_photo():
+    image=_flat_scene(blur_sigma=6)
     issues=analyze_image(image)['issues']
-    assert 'low_contrast' in issues
+    assert 'low_contrast' in issues and 'possibly_blurry' in issues
     output,meta=enhance_image(image,'auto')
     assert np.array_equal(output,image)
     assert meta.get('detail_safeguard') is True
+
+
+def test_auto_edits_sharp_low_contrast_photo():
+    # Low contrast alone is the defect CLAHE exists to fix, not a sign of lost
+    # detail. (Iteration 10 preserved these; see docs/iterations/iteration_17.)
+    image=_flat_scene()
+    analysis=analyze_image(image)
+    assert 'low_contrast' in analysis['issues']
+    assert 'possibly_blurry' not in analysis['issues']
+    output,meta=enhance_image(image,'auto')
+    assert not meta.get('detail_safeguard',False)
+    assert 'CLAHE' in meta['applied']
+    assert not np.array_equal(output,image)
 
 
 def test_manual_gamma_remains_opt_in():
@@ -40,14 +58,17 @@ def test_manual_gamma_remains_opt_in():
     assert any('gamma' in a for a in meta['applied'])
 
 
-def test_studio_preserves_low_contrast_blur_risk():
-    image=np.full((160,160,3),120,dtype=np.uint8)
-    cv2.rectangle(image,(25,25),(130,130),(145,145,145),-1)
-    result,meta=enhance_studio(image,intensity=.8,style='Balanced')
-    assert np.array_equal(result,image)
+def test_studio_preserves_blurred_low_contrast_but_edits_sharp_one():
+    blurred=_flat_scene(blur_sigma=6)
+    result,meta=enhance_studio(blurred,intensity=.8,style='Balanced')
+    assert np.array_equal(result,blurred)
     assert meta.get('severe_blur_safeguard') is True
-    explicit,_=enhance_studio(image,intensity=.8,style='Balanced',allow_severe_blur_edit=True)
-    assert not np.array_equal(explicit,image)
+    explicit,_=enhance_studio(blurred,intensity=.8,style='Balanced',allow_severe_blur_edit=True)
+    assert not np.array_equal(explicit,blurred)
+    sharp=_flat_scene()
+    edited,meta=enhance_studio(sharp,intensity=.8,style='Balanced')
+    assert not meta.get('severe_blur_safeguard',False)
+    assert not np.array_equal(edited,sharp)
 
 
 def test_auto_can_still_correct_clear_underexposure():
