@@ -76,3 +76,22 @@ def test_image_origin_is_not_modified_when_decoded():
     data=_jpeg((30,22))
     result=decode_upload(data)
     assert result.shape==(22,30,3) and result.dtype==np.uint8
+
+
+def test_iphone_style_mpo_jpeg_is_accepted():
+    # Recent iPhone JPEGs embed an HDR gain map, so Pillow reports them as 'MPO'.
+    # Iteration 17 found every such upload rejected as "unsupported format".
+    photo = Image.new('RGB', (64, 48), (200, 120, 40))
+    gain_map = Image.new('RGB', (32, 24), (90, 90, 90))
+    buf = BytesIO()
+    photo.save(buf, format='MPO', save_all=True, append_images=[gain_map])
+    assert Image.open(BytesIO(buf.getvalue())).format == 'MPO'
+    decoded = decode_upload(buf.getvalue())
+    assert decoded.shape == (48, 64, 3)  # the main photo, not the gain map
+    blue, green, red = (int(v) for v in decoded[10, 10])  # BGR; JPEG is lossy
+    assert abs(red - 200) < 8 and abs(green - 120) < 8 and abs(blue - 40) < 8
+
+
+def test_iphone_24mp_dimensions_are_within_limit():
+    assert 5712 * 4284 <= MAX_IMAGE_PIXELS   # iPhone "24 MP"
+    assert 8064 * 6048 <= MAX_IMAGE_PIXELS   # iPhone 48 MP

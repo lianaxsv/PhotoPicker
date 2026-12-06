@@ -41,7 +41,15 @@ h1,h2,h3 {letter-spacing:-.045em;color:#19233D}
 @media(max-width:640px){.block-container{padding:1rem}.pick-hero{padding:1.2rem}[data-baseweb="tab"]{padding:8px 10px}}
 </style>""", unsafe_allow_html=True)
 
+DISPLAY_MAX_SIDE = 1600
+
+
 def rgb(img):
+    """Screen copy: RGB, at most DISPLAY_MAX_SIDE px. Edits and downloads stay full size."""
+    h, w = img.shape[:2]
+    if max(h, w) > DISPLAY_MAX_SIDE:
+        scale = DISPLAY_MAX_SIDE / max(h, w)
+        img = cv2.resize(img, (max(1, round(w * scale)), max(1, round(h * scale))), interpolation=cv2.INTER_AREA)
     return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
 DEMO_FOLDER = Path(__file__).resolve().parent / "demo_photos" / "restaurant"
@@ -81,7 +89,7 @@ else:
 for warning in warnings:
     st.warning(warning)
 if not images:
-    st.info("Upload JPEG, PNG, WebP, HEIC or HEIF photos (maximum 25 MB and 24 megapixels each).")
+    st.info("Upload JPEG, PNG, WebP, HEIC or HEIF photos (maximum 25 MB and 50 megapixels each).")
     st.stop()
 
 names=list(images)
@@ -90,6 +98,14 @@ if st.session_state.get("photopick_selected") not in images:
     st.session_state["reset_risky_controls_next_run"]=True
     st.rerun()
 selected=st.session_state.photopick_selected
+
+
+def edit_button(name,key,primary=False):
+    """Select a photo for the Enhancement Studio (resets risky edits on switch)."""
+    st.button("Selected ✓" if selected==name else "Select for editing",
+              key=key,disabled=selected==name,width="stretch",
+              type="primary" if primary and selected!=name else "secondary",
+              on_click=photo_selection_state,args=(st.session_state,name))
 
 a,b,c,d=st.columns(4)
 a.metric("Photos",len(records))
@@ -121,6 +137,8 @@ with best_tab:
         st.subheader("Your standout shot")
         st.write("Recommended using sharpness, exposure, contrast and quality penalties.")
         st.caption("Technical quality is not the same as artistic preference, expression or composition. You can choose any shot.")
+        edit_button(winner["filename"],"best_edit",primary=True)
+        st.caption("Then open the Enhancement Studio tab.")
     st.subheader("Compare finalists")
     finalists=st.multiselect("Choose up to three shots to compare", [r["filename"] for r in records],default=[r["filename"] for r in records[:min(3,len(records))]],max_selections=3)
     if finalists:
@@ -129,6 +147,7 @@ with best_tab:
                 st.image(rgb(images[name]),caption=name,width="stretch")
                 rec=next(r for r in records if r["filename"]==name)
                 st.caption(f"{rec['quality_score']:.1f}/100")
+                edit_button(name,"finalist_edit_"+name)
     st.subheader("Compare your session")
     st.caption("Ranked from highest to lowest technical quality. Select a photo, then open the Enhancement Studio tab.")
     page_size=12
@@ -178,6 +197,13 @@ with studio_tab:
             st.warning(f"Detail is borderline (score {detail:.0f}, edits run automatically from {DETAIL_RISK_SHARPNESS:.0f}), "
                        "so it was left unedited in case it is slightly blurred. Shallow-focus shots often score low. "
                        "If it looks sharp to you, tick *Edit anyway*.")
+    selected_record=next((r for r in records if r["filename"]==selected),None)
+    if selected_record and selected_record.get("sharper_similar_shot"):
+        sharper=selected_record["sharper_similar_shot"]
+        st.warning(f"This shot is blurrier than similar shots in your session: it has "
+                   f"{selected_record['relative_sharpness']:.0%} of the fine detail of the sharpest one. "
+                   f"Editing can't add detail back; {sharper} is the best of the similar shots.")
+        st.button(f"Edit {sharper} instead",key="edit_sharper",on_click=photo_selection_state,args=(st.session_state,sharper))
     with st.expander("Experimental motion deblur (manual kernel)",expanded=False):
         st.caption("Try Richardson–Lucy with an estimated motion direction/length. Incorrect settings can introduce halos and noise. This is not guaranteed recovery.")
         use_rl=st.checkbox("Preview motion deblur",value=False,key="motion_deblur_enabled")

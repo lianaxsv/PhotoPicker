@@ -169,3 +169,101 @@ def test_low_key_night_scene_is_not_flattened():
     assert any('low-key' in step for step in studio['applied'])
     gamma = float(studio['applied'][0].split('gamma ')[1].rstrip(')'))
     assert gamma >= LOW_KEY_MIN_GAMMA
+
+
+def test_grainy_dark_photo_gets_grain_reduction_clean_one_does_not():
+    from photo_quality.core import estimate_grain_sigma
+    dark = darken(astronaut(512), 0.3)
+    rng = np.random.default_rng(5)
+    # Phone-like shadow noise: slightly blotchy (correlated), clipped at black.
+    grain = cv2.GaussianBlur(rng.standard_normal(dark.shape[:2]).astype(np.float32), (0, 0), 0.8)
+    grain = grain / grain.std() * 6
+    noisy = np.clip(dark.astype(np.float32) + grain[..., None], 0, 255).astype(np.uint8)
+    _, clean_meta = enhance_studio(dark, intensity=.8, style='Balanced')
+    assert 'shadow noise reduction' in clean_meta['applied']
+    out, meta = enhance_studio(noisy, intensity=.8, style='Balanced')
+    assert any(step.startswith('grain reduction') for step in meta['applied'])
+    assert meta['after']['brightness'] > meta['before']['brightness'] + 30
+    # Compare against brightening the same photo with no noise reduction.
+    gamma = float(meta['applied'][0].split('gamma ')[1].rstrip(')'))
+    lut = np.clip(np.round(255 * (np.arange(256) / 255.0) ** gamma), 0, 255).astype(np.uint8)
+    lifted = cv2.LUT(cv2.cvtColor(noisy, cv2.COLOR_BGR2LAB)[:, :, 0], lut)
+    out_l = cv2.cvtColor(out, cv2.COLOR_BGR2LAB)[:, :, 0]
+    assert estimate_grain_sigma(out_l) < 0.6 * estimate_grain_sigma(lifted)
+
+
+def test_mid_bright_photo_with_blown_highlights_is_overexposed():
+    """Mean brightness near mid-grey must not hide blown highlights."""
+    original = cv2.cvtColor(data.astronaut(), cv2.COLOR_RGB2BGR)
+    bright = np.clip(original.astype(np.float32) * 1.15, 0, 255).astype(np.uint8)
+    a, b = analyze_image(original), analyze_image(bright)
+    assert 'overexposed' not in a['issues']
+    assert 'overexposed' in b['issues'] and b['brightness'] < 140
+    assert b['quality_score'] < a['quality_score'] - 10
+    out, meta = enhance_studio(bright, intensity=.8, style='Balanced')
+    assert any(step.startswith('overexposed') for step in meta['applied'])
+    assert meta['after']['brightness'] < meta['before']['brightness'] - 5
+
+
+def test_lamps_in_a_dark_scene_are_not_overexposure():
+    scene = np.full((300, 400, 3), 60, np.uint8)
+    scene[40:100, 40:120] = 255  # ~4% blown: a lit window or lamp
+    scene[150:200, 250:330] = 255
+    result = analyze_image(scene)
+    assert 'overexposed' not in result['issues']
+
+
+def _coffee_large():
+    image = cv2.cvtColor(data.coffee(), cv2.COLOR_RGB2BGR)
+    return cv2.resize(image, None, fx=3, fy=3, interpolation=cv2.INTER_LANCZOS4)
+
+
+def test_blur_hidden_at_overview_size_is_caught_against_a_similar_shot():
+    sharp = _coffee_large()
+    soft = cv2.GaussianBlur(sharp, (0, 0), 1.5)
+    other = astronaut(1200)
+    # On its own the soft frame is not flagged: at 800 px the blur shrinks away.
+    assert 'possibly_blurry' not in analyze_image(soft)['issues']
+    ranked = {r['filename']: r for r in rank_images({'sharp': sharp, 'soft': soft, 'other': other})}
+    assert ranked['sharp']['similar_group'] == ranked['soft']['similar_group'] != ranked['other']['similar_group']
+    assert 'blurrier_than_similar_shot' in ranked['soft']['issues']
+    assert ranked['soft']['sharper_similar_shot'] == 'sharp'
+    assert not ranked['sharp']['issues'] and ranked['other']['relative_sharpness'] is None
+    assert ranked['sharp']['quality_score'] > ranked['soft']['quality_score'] + 15
+
+
+def test_noisy_copy_is_not_mistaken_for_the_sharper_shot():
+    sharp = _coffee_large()
+    rng = np.random.default_rng(11)
+    noisy = np.clip(sharp + rng.normal(0, 8, sharp.shape), 0, 255).astype(np.uint8)
+    ranked = rank_images({'clean': sharp, 'noisy': noisy})
+    assert ranked[0]['filename'] == 'clean'
+    assert all('blurrier_than_similar_shot' not in r['issues'] for r in ranked)
+
+
+def _veiled(image, veil=0.05, dim=0.75):
+    lin = (image / 255.0) ** 2.2
+    return np.clip(((lin * dim + veil) ** (1 / 2.2)) * 255, 0, 255).astype(np.uint8)
+
+
+def test_hazy_copy_is_flagged_ranked_lower_and_dehazed_with_colour():
+    original = cv2.cvtColor(data.astronaut(), cv2.COLOR_RGB2BGR)
+    hazy = _veiled(original)
+    ranked = rank_images({'original': original, 'hazy': hazy})
+    assert [r['filename'] for r in ranked] == ['original', 'hazy']
+    assert 'hazy' in ranked[1]['issues'] and 'hazy' not in ranked[0]['issues']
+    out, meta = enhance_studio(hazy, intensity=.8, style='Balanced')
+    assert any(step.startswith('haze removed') for step in meta['applied'])
+    chroma = lambda im: float(np.hypot(*(cv2.cvtColor(im, cv2.COLOR_BGR2LAB)[:, :, i].astype(float) - 128
+                                         for i in (1, 2))).mean())
+    # Lightness-only contrast leaves hazy colour grey (reads as cool); veil removal restores it.
+    assert chroma(out) > chroma(hazy) + 0.6 * (chroma(original) - chroma(hazy)) - 2
+
+
+def test_well_exposed_dark_scene_is_not_outscored_by_brighter_washed_out_copy():
+    from photo_quality.core import EXPOSURE_FULL
+    night = darken(astronaut(512), 0.75)
+    assert EXPOSURE_FULL[0] <= analyze_image(night)['brightness'] < 100
+    washed = _veiled(night, veil=0.04, dim=0.9)
+    assert analyze_image(washed)['brightness'] > analyze_image(night)['brightness']
+    assert rank_images({'night': night, 'washed': washed})[0]['filename'] == 'night'
